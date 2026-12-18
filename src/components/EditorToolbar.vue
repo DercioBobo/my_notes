@@ -1,0 +1,202 @@
+<script setup lang="ts">
+import { nextTick, ref } from 'vue'
+import type { Editor } from '@tiptap/vue-3'
+import {
+  Bold,
+  Code,
+  Heading1,
+  Heading2,
+  Italic,
+  Link,
+  List,
+  ListOrdered,
+  ListTodo,
+  SquareCode,
+} from '@lucide/vue'
+import { modKey } from '@/lib/platform'
+
+const props = defineProps<{ editor: Editor }>()
+
+type Btn = {
+  label: string
+  icon: typeof Bold
+  active: () => boolean
+  run: () => void
+  keys?: string
+}
+
+const ed = () => props.editor.chain().focus()
+
+const groups: Btn[][] = [
+  [
+    {
+      label: 'Heading',
+      icon: Heading1,
+      active: () => props.editor.isActive('heading', { level: 1 }),
+      run: () => ed().toggleHeading({ level: 1 }).run(),
+      keys: `${modKey}+Alt+1`,
+    },
+    {
+      label: 'Subheading',
+      icon: Heading2,
+      active: () => props.editor.isActive('heading', { level: 2 }),
+      run: () => ed().toggleHeading({ level: 2 }).run(),
+      keys: `${modKey}+Alt+2`,
+    },
+  ],
+  [
+    {
+      label: 'Bold',
+      icon: Bold,
+      active: () => props.editor.isActive('bold'),
+      run: () => ed().toggleBold().run(),
+      keys: `${modKey}+B`,
+    },
+    {
+      label: 'Italic',
+      icon: Italic,
+      active: () => props.editor.isActive('italic'),
+      run: () => ed().toggleItalic().run(),
+      keys: `${modKey}+I`,
+    },
+  ],
+  [
+    {
+      label: 'Bulleted list',
+      icon: List,
+      active: () => props.editor.isActive('bulletList'),
+      run: () => ed().toggleBulletList().run(),
+      keys: `${modKey}+Shift+8`,
+    },
+    {
+      label: 'Numbered list',
+      icon: ListOrdered,
+      active: () => props.editor.isActive('orderedList'),
+      run: () => ed().toggleOrderedList().run(),
+      keys: `${modKey}+Shift+7`,
+    },
+    {
+      label: 'Checklist',
+      icon: ListTodo,
+      active: () => props.editor.isActive('taskList'),
+      run: () => ed().toggleTaskList().run(),
+      keys: `${modKey}+Shift+9`,
+    },
+  ],
+  [
+    {
+      label: 'Code',
+      icon: Code,
+      active: () => props.editor.isActive('code'),
+      run: () => ed().toggleCode().run(),
+      keys: `${modKey}+E`,
+    },
+    {
+      label: 'Code block',
+      icon: SquareCode,
+      active: () => props.editor.isActive('codeBlock'),
+      run: () => ed().toggleCodeBlock().run(),
+      keys: `${modKey}+Alt+C`,
+    },
+  ],
+]
+
+// ------------------------------------------------------------ link popover
+const linkOpen = ref(false)
+const linkUrl = ref('')
+const linkInput = ref<HTMLInputElement | null>(null)
+
+async function openLink() {
+  linkUrl.value = (props.editor.getAttributes('link').href as string | undefined) ?? ''
+  linkOpen.value = true
+  await nextTick()
+  linkInput.value?.focus()
+  linkInput.value?.select()
+}
+
+function applyLink() {
+  const url = linkUrl.value.trim()
+  const chain = props.editor.chain().focus().extendMarkRange('link')
+  if (!url) chain.unsetLink().run()
+  else {
+    const href = /^[a-z][a-z0-9+.-]*:/i.test(url) ? url : `https://${url}`
+    chain.setLink({ href }).run()
+  }
+  linkOpen.value = false
+}
+
+function onLinkKey(e: KeyboardEvent) {
+  if (e.key === 'Escape') {
+    e.preventDefault()
+    e.stopPropagation()
+    linkOpen.value = false
+    props.editor.commands.focus()
+  }
+}
+</script>
+
+<template>
+  <div class="relative">
+    <div
+      class="glass flex items-center gap-0.5 overflow-x-auto rounded-full p-1"
+      role="toolbar"
+      aria-label="Formatting"
+    >
+      <template v-for="(group, gi) in groups" :key="gi">
+        <span v-if="gi" class="mx-0.5 h-5 w-px shrink-0 bg-line" aria-hidden="true" />
+        <button
+          v-for="b in group"
+          :key="b.label"
+          type="button"
+          class="flex size-8 shrink-0 items-center justify-center rounded-full transition-colors"
+          :class="b.active() ? 'bg-accent text-on-accent' : 'text-muted hover:bg-fill hover:text-ink'"
+          :aria-label="b.label"
+          :aria-pressed="b.active()"
+          :title="b.keys ? `${b.label} (${b.keys})` : b.label"
+          @mousedown.prevent
+          @click="b.run"
+        >
+          <component :is="b.icon" :size="16" />
+        </button>
+      </template>
+      <span class="mx-0.5 h-5 w-px shrink-0 bg-line" aria-hidden="true" />
+      <button
+        type="button"
+        class="flex size-8 shrink-0 items-center justify-center rounded-full transition-colors"
+        :class="
+          editor.isActive('link') ? 'bg-accent text-on-accent' : 'text-muted hover:bg-fill hover:text-ink'
+        "
+        aria-label="Link"
+        :aria-pressed="editor.isActive('link')"
+        title="Link"
+        @mousedown.prevent
+        @click="openLink"
+      >
+        <Link :size="16" />
+      </button>
+    </div>
+
+    <Transition name="pop">
+      <form
+        v-if="linkOpen"
+        class="absolute top-full right-0 z-30 mt-2 flex w-72 items-center gap-2 rounded-2xl border border-line bg-raised p-2 shadow-xl"
+        @submit.prevent="applyLink"
+      >
+        <input
+          ref="linkInput"
+          v-model="linkUrl"
+          type="url"
+          inputmode="url"
+          placeholder="Paste or type a link"
+          aria-label="Link address"
+          class="field h-9 flex-1"
+          @keydown="onLinkKey"
+          @blur="linkOpen = false"
+        />
+        <button type="submit" class="btn-primary h-9 px-3 text-[14px]" @mousedown.prevent>
+          {{ linkUrl.trim() ? 'Apply' : 'Remove' }}
+        </button>
+      </form>
+    </Transition>
+  </div>
+</template>

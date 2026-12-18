@@ -23,6 +23,14 @@ Choices made while building, where the brief left room. Each one picks the simpl
 - **Import** merges by id with the same "most recent edit wins" rule, so importing the same file twice changes nothing and never creates duplicates.
 - **Export** includes everything you can see, including the Trash.
 
+## Editor
+
+- **Toolbar**: a small floating glass pill that sticks to the top of the note while you scroll. A selection bubble menu was not used, because on phones it clashes with the system text menu and the keyboard.
+- **Auto-save**: 400 ms after you stop typing, plus an immediate save when the editor closes, when you switch items, or when the app goes to the background. There is no Save button.
+- **Links** are added through a small inline field in the toolbar. `example.com` becomes `https://example.com`. Clicking a link while editing does not open it (so you can edit it).
+- **Enter in the title** jumps to the body. **Esc** closes the editor.
+- A plain-text copy of the body (`bodyText`) is saved next to the rich JSON, for search and list previews.
+
 ## Quick capture syntax
 
 - `#name` anywhere in the text (at the start or after a space) chooses the list. Only the **first** tag is used and removed; later tags stay in the text. Matching ignores case, spaces, `-`, `_` and accents. A new list is created from the tag with a capital first letter (`#movies` → "Movies", `#to_watch` → "To watch"). `#inbox` means the Inbox.
