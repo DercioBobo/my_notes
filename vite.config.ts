@@ -13,7 +13,8 @@ export default defineConfig({
     VitePWA({
       // The service worker is registered manually in src/main.ts (skipped inside Tauri).
       injectRegister: null,
-      registerType: 'autoUpdate',
+      // Ask before reloading into a new version (never reload while you type).
+      registerType: 'prompt',
       includeAssets: ['favicon.svg', 'apple-touch-icon-180x180.png'],
       manifest: {
         id: '/',
@@ -42,8 +43,6 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest,woff2}'],
         navigateFallback: 'index.html',
         cleanupOutdatedCaches: true,
-        clientsClaim: true,
-        skipWaiting: true,
       },
     }),
   ],

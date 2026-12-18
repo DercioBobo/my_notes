@@ -14,7 +14,7 @@ Each phase ends with: lint, type check, unit tests, build, and a git commit.
 | 8 | Settings | ✅ Done |
 | 9 | Supabase and sign-in | ✅ Done (tested without a real Supabase project; see below) |
 | 10 | Sync | ✅ Done (algorithm tested against a simulated server) |
-| 11 | PWA | ⏳ |
+| 11 | PWA | ✅ Done |
 | 12 | Desktop (Tauri) | ⏳ |
 | 13 | Polish | ⏳ |
 | 14 | Final automated test | ⏳ |
@@ -31,3 +31,4 @@ Each phase ends with: lint, type check, unit tests, build, and a git commit.
 - **Phase 9**: Email + password sign-in (no sign-up, no reset). With no keys the app runs in **local-only mode** with no sign-in screen. The app **refuses a secret / service_role key** even if one is put in the env file. After one sign-in, the device remembers the account, so the app opens and works offline even when the token has expired. Checked with fake keys: the sign-in gate, the "No connection" message, and opening offline after a previous sign-in.
 - **Phase 10**: Sync engine (`src/sync/`). It pushes dirty rows (upsert), then pulls rows newer than the last seen server sequence number. A database trigger keeps the newest `updated_at`, so the most recent edit wins on the server and on every device. It syncs on start, 0.8 s after local edits (from any window), on reconnect, when the app becomes visible, on realtime events from other devices, every 5 minutes, and on "Sync now". Failures retry after 30 s and never block the interface. SQL with RLS is in `supabase/schema.sql`. 8 new unit tests cover two devices, offline pushes, conflicts, deletions and paging, run against a simulated server.
   - **Not tested against a real Supabase project** (no keys tonight). The first real sign-in is the moment to check it (see README → "First sync check").
+- **Phase 11**: PWA with `vite-plugin-pwa` (Workbox). All files are precached and unknown paths fall back to `index.html`. It has a manifest, icons (any, maskable, Apple touch) and iPhone meta tags. A new version shows a "Reload" toast instead of reloading while you type. The service worker is not used inside the desktop app. `public/.htaccess` handles cPanel: HTTPS redirect, page refresh on any path, and caching rules. Checked on the production build: after the first visit, going offline and opening a deep link works, and capture, search and Settings all work offline.
