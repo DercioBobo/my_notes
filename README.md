@@ -1,73 +1,231 @@
-# my-notes
+# My Notes
 
-This template should help get you started developing with Vue 3 in Vite.
+A personal, fast inbox that combines notes and reminders. Open it, type `Dune 3 #movies`, press Enter, and it's saved, even offline. Organise later.
 
-## Recommended IDE Setup
+- **Web app / PWA**: installable on iPhone (Add to Home Screen) and in Chrome or Edge. Works offline.
+- **Windows app** (Tauri): tray icon, closing hides it to the tray, **Ctrl+Shift+Space** opens quick capture from anywhere, optional start with Windows.
+- **Local-first**: everything is saved on the device first. Sync with Supabase runs in the background. The most recent edit wins.
+- **Local-only mode**: without Supabase keys the app works fully, with no account.
 
-[VS Code](https://code.visualstudio.com/) + [Vue (Official)](https://marketplace.visualstudio.com/items?itemName=Vue.volar) (and disable Vetur).
+Quick capture syntax: `#list` files it (and creates the list), `!` at the end pins it, and text after ` // ` becomes the note. Press `?` in the app for all keyboard shortcuts.
 
-## Recommended Browser Setup
+---
 
-- Chromium-based browsers (Chrome, Edge, Brave, etc.):
-  - [Vue.js devtools](https://chromewebstore.google.com/detail/vuejs-devtools/nhdogjmejiglipccpnnnanhbledajbpd)
-  - [Turn on Custom Object Formatter in Chrome DevTools](http://bit.ly/object-formatters)
-- Firefox:
-  - [Vue.js devtools](https://addons.mozilla.org/en-US/firefox/addon/vue-js-devtools/)
-  - [Turn on Custom Object Formatter in Firefox DevTools](https://fxdx.dev/firefox-devtools-custom-object-formatters/)
+## Contents
 
-## Type Support for `.vue` Imports in TS
+1. [Run it on this PC](#1-run-it-on-this-pc)
+2. [Set up Supabase (sync between devices)](#2-set-up-supabase-sync-between-devices)
+3. [Add your keys](#3-add-your-keys)
+4. [Put the web version on a cPanel subdomain](#4-put-the-web-version-on-a-cpanel-subdomain)
+5. [Install it on your iPhone](#5-install-it-on-your-iphone)
+6. [Build the Windows .exe](#6-build-the-windows-exe)
+7. [Back up your data](#7-back-up-your-data)
+8. [Useful commands](#8-useful-commands)
 
-TypeScript cannot handle type information for `.vue` imports by default, so we replace the `tsc` CLI with `vue-tsc` for type checking. In editors, we need [Volar](https://marketplace.visualstudio.com/items?itemName=Vue.volar) to make the TypeScript language service aware of `.vue` types.
+---
 
-## Customize configuration
+## 1. Run it on this PC
 
-See [Vite Configuration Reference](https://vite.dev/config/).
+You need **Node.js 22 or newer** (already installed here, in `C:\Program Files\nodejs`).
 
-## Project Setup
-
-```sh
+```powershell
 npm install
-```
-
-### Compile and Hot-Reload for Development
-
-```sh
 npm run dev
 ```
 
-### Type-Check, Compile and Minify for Production
+Open <http://localhost:1420>. Without keys it runs in **local-only mode**: nothing leaves your computer.
 
-```sh
+> Port 1420 is used because another program on this PC already uses Vite's usual port, 5173.
+
+---
+
+## 2. Set up Supabase (sync between devices)
+
+Do this once. It takes about 10 minutes.
+
+### 2.1 Create the project
+
+1. Go to <https://supabase.com>, sign in and click **New project**.
+2. Pick a name (for example `my-notes`), a strong database password (save it in your password manager) and the region closest to you.
+3. Wait until the project is ready.
+
+### 2.2 Create the tables, security rules and realtime
+
+1. In the project, open **SQL Editor** → **New query**.
+2. Open the file [`supabase/schema.sql`](supabase/schema.sql) from this folder, copy **all** of it, paste it into the editor, and click **Run**.
+3. You should see "Success. No rows returned".
+
+This one script:
+- creates the `lists` and `items` tables,
+- adds the "most recent edit wins" rule,
+- turns on **Row Level Security** so only your user can read or write your rows (visitors who aren't signed in get nothing),
+- **turns on realtime** for both tables (so other devices update instantly).
+
+You can run it again safely at any time.
+
+> To check realtime: **Database → Publications → supabase_realtime** should list `lists` and `items`.
+
+### 2.3 Turn off sign-ups
+
+1. Go to **Authentication** → **Sign In / Providers** (in some versions: **Authentication → Providers** or **Settings**).
+2. Turn **off** "Allow new users to sign up".
+3. Keep the **Email** provider **on**. "Confirm email" can stay on; the user you create below is confirmed automatically.
+
+Now nobody can create an account on your project, not even with your public key.
+
+### 2.4 Create your user
+
+1. Go to **Authentication** → **Users** → **Add user** → **Create new user**.
+2. Enter your email and a strong password.
+3. Tick **Auto Confirm User** (if shown) and click **Create user**.
+
+This email and password are what you type in the app. There's no sign-up and no password reset in the app. To change the password later, do it here.
+
+### 2.5 Copy the two public values
+
+Go to **Project Settings** → **API Keys** (older dashboards: **Project Settings → API**) and copy:
+
+- the **Project URL**, like `https://abcdefgh.supabase.co`
+- the **publishable key** (`sb_publishable_…`) **or** the legacy **anon public** key (a long `eyJ…` string)
+
+⚠️ **Never** use the `service_role` / **secret** key (`sb_secret_…`). It bypasses all security. The app refuses to use it anyway, but keep it out of any file.
+
+---
+
+## 3. Add your keys
+
+1. In the project folder, copy `.env.example` to a new file named **`.env.local`**:
+
+   ```powershell
+   Copy-Item .env.example .env.local
+   ```
+
+2. Open `.env.local` and fill in the two lines:
+
+   ```
+   VITE_SUPABASE_URL=https://abcdefgh.supabase.co
+   VITE_SUPABASE_ANON_KEY=sb_publishable_xxxxxxxx
+   ```
+
+3. Restart `npm run dev`. The app now shows a sign-in screen. Sign in with the user from step 2.4.
+
+`.env.local` is ignored by git and is never committed. The keys are built into the app when you run `npm run build` or `npm run tauri build`, so **build again after changing them**.
+
+### First sync check
+
+The sync code is unit-tested against a simulated server but had never talked to your real project when this was written. After signing in:
+
+1. Settings should show **Synced** with "Last synced: just now".
+2. In Supabase → **Table Editor** → `items` you should see your items.
+3. Open the app in a second browser (or on your phone), sign in, and capture something. It should appear on the first device within a second or two.
+
+If Settings shows a red message such as `relation "public.items" does not exist`, step 2.2 wasn't run. Run `supabase/schema.sql` and press **Sync now**.
+
+Items you created in local-only mode are uploaded to your account on the first sign-in.
+
+---
+
+## 4. Put the web version on a cPanel subdomain
+
+### 4.1 Build
+
+```powershell
 npm run build
 ```
 
-### Run Unit Tests with [Vitest](https://vitest.dev/)
+This makes a `dist` folder with everything the website needs, including a hidden **`.htaccess`** file.
 
-```sh
-npm run test:unit
+### 4.2 Create the subdomain and HTTPS
+
+1. In cPanel, open **Domains** (or **Subdomains**) → **Create a New Domain**, for example `notes.yourdomain.com`. Note its **document root**, for example `public_html/notes`.
+2. Open **SSL/TLS Status**, tick the new subdomain and click **Run AutoSSL**. Wait until it has a valid certificate.
+   HTTPS is **required**: iPhone install, offline mode and secure sign-in only work over `https://`.
+
+### 4.3 Upload
+
+1. On your PC, open the `dist` folder, select **everything inside it** (not the folder itself) and make a zip, for example `site.zip`. The `.htaccess` file must be included: in Explorer turn on *View → Show → Hidden items*.
+2. In cPanel **File Manager**, open the subdomain's document root. Click **Settings** (top right) and tick **Show Hidden Files**.
+3. Delete the old files there (if any), then **Upload** `site.zip`, right-click it → **Extract**, and delete the zip.
+4. You should now see `index.html`, `sw.js`, `manifest.webmanifest`, the `assets` folder **and** `.htaccess` in that folder.
+
+### 4.4 What the `.htaccess` does
+
+- **Page refresh works**: any address such as `/list/inbox` is answered with `index.html`, so refreshing or opening a link never gives a 404.
+- **HTTPS**: `http://` is redirected to `https://`.
+- **Updates arrive**: `index.html` and `sw.js` are never cached for long, and the hashed files in `assets/` are cached for a year.
+
+If refresh still gives a 404, ask your host to enable **mod_rewrite**.
+
+### 4.5 Updating later
+
+Build again and replace the files in the same way. Open apps show a **"A new version is ready – Reload"** message.
+
+---
+
+## 5. Install it on your iPhone
+
+1. Open **Safari** and go to `https://notes.yourdomain.com`.
+2. Sign in once (if you set up Supabase).
+3. Tap the **Share** button → **Add to Home Screen** → **Add**.
+4. Open My Notes from the home screen icon. It opens full-screen, like an app, and **works offline** after the first visit.
+
+Tips:
+- Use the home-screen app rather than a Safari tab. iOS may clear the storage of websites you haven't opened for a while, but not of home-screen apps. With sync on, your notes are also safe in Supabase.
+- On Android or desktop **Chrome/Edge**: open the site and click **Install** in the address bar (or menu → *Install My Notes*).
+
+---
+
+## 6. Build the Windows .exe
+
+Everything needed is already installed on this PC (Rust 1.100, Visual Studio Build Tools with C++, WebView2 comes with Windows 11). On another PC, first install:
+- **Rust**: <https://rustup.rs> (default options)
+- **Visual Studio Build Tools** with "Desktop development with C++": <https://visualstudio.microsoft.com/visual-cpp-build-tools/>
+- **Node.js 22+**
+
+Then, in the project folder:
+
+```powershell
+npm install
+npm run tauri build
 ```
 
-### Run End-to-End Tests with [Playwright](https://playwright.dev)
+The first build takes 5–15 minutes. You get:
 
-```sh
-# Install browsers for the first run
-npx playwright install
+- the installer: `src-tauri\target\release\bundle\nsis\My Notes_1.0.0_x64-setup.exe` (installs for your user only, no admin needed)
+- the plain program: `src-tauri\target\release\my-notes.exe`
 
-# When testing on CI, must build the project first
-npm run build
+Run the installer. Then:
+- **Tray**: My Notes sits in the tray (click the `^` arrow near the clock if it's hidden). Left-click opens it; right-click shows Open / Quick capture / Quit.
+- **Closing the window** hides it to the tray. Use **Quit My Notes** in the tray menu to really exit.
+- **Ctrl+Shift+Space** anywhere in Windows opens the small quick-capture window. **Enter** saves and hides it, **Esc** hides it.
+- **Start with Windows**: open Settings in the app and turn on *Start with Windows*. It then starts quietly in the tray.
 
-# Runs the end-to-end tests
-npm run test:e2e
-# Runs the tests only on Chromium
-npm run test:e2e -- --project=chromium
-# Runs the tests of a specific file
-npm run test:e2e -- tests/example.spec.ts
-# Runs the tests in debug mode
-npm run test:e2e -- --debug
-```
+To try the desktop app without building an installer: `npm run tauri dev`.
 
-### Lint with [ESLint](https://eslint.org/)
+> Windows may show "Windows protected your PC" for an unsigned app you built yourself. Click **More info → Run anyway**.
 
-```sh
-npm run lint
-```
+---
+
+## 7. Back up your data
+
+- **In the app**: Settings → **Export to JSON** saves everything (all lists and items, including the Trash) to a file such as `my-notes-backup-2026-12-19.json`. Keep it in OneDrive, Google Drive or on a USB stick. Doing this once a month is a good habit.
+- **Restore**: Settings → **Import from JSON**. Importing merges: newer versions win and nothing is duplicated, so it's always safe.
+- **Supabase**: your data also lives in your Supabase database. On the free plan, Supabase doesn't promise backups you can restore yourself, so keep using **Export** as your own backup. For a full database copy you can also use **Database → Backups** (paid plans) or `pg_dump` with the database password.
+- **Deleted items** stay in the **Trash** for 30 days, so you can restore them before they're removed.
+
+---
+
+## 8. Useful commands
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Run the web app at <http://localhost:1420> |
+| `npm run build` | Type check and build the website into `dist/` |
+| `npm run check` | Lint, type check, unit tests and build in one go |
+| `npm test` | Unit tests (Vitest) |
+| `npm run test:e2e` | End-to-end tests (Playwright, local-only mode). Run `npx playwright install chromium` once first |
+| `npm run tauri dev` | Run the desktop app in development |
+| `npm run tauri build` | Build the Windows installer and .exe |
+| `npm run icons` | Re-create all icons from `scripts/make-icons.mjs` (then `npx tauri icon src-tauri/app-icon.png`) |
+
+Project notes: [`DECISIONS.md`](DECISIONS.md) explains the choices made, and [`PROGRESS.md`](PROGRESS.md) lists what is done, known problems and next steps.

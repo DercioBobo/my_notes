@@ -154,7 +154,7 @@ function onClick() {
           />
         </div>
         <p v-if="preview" class="mt-0.5 truncate text-[13px] text-muted">{{ preview }}</p>
-        <p v-if="inTrash" class="mt-0.5 text-[12px] text-faint">
+        <p v-if="inTrash" class="mt-0.5 text-[12px] text-muted">
           {{ daysLeftInTrash(item.deletedAt as number) }} days left ·
           {{ list ? list.name : 'Inbox' }}
         </p>

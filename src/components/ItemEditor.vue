@@ -268,7 +268,7 @@ function close() {
             @blur="flushTitle"
           />
         </div>
-        <p class="mt-1 mb-4 pl-9 text-[12px] text-faint">
+        <p class="mt-1 mb-4 pl-9 text-[12px] text-muted">
           Edited {{ relativeTime(item.updatedAt) }}
         </p>
 

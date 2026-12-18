@@ -43,6 +43,32 @@ Choices made while building, where the brief left room. Each one picks the simpl
 - **Enter in the title** jumps to the body. **Esc** closes the editor.
 - A plain-text copy of the body (`bodyText`) is saved next to the rich JSON, for search and list previews.
 
+## Layout
+
+- **Three panes on a computer** (≥ 1024 px): glass sidebar, flat list, editor. **Tablets** (768–1023 px): sidebar + list, with the editor as a sheet from the right. **Phones**: one pane; the sidebar is a drawer (☰ button), and the editor and Settings are full screen.
+- **Where captured items go** when there is no `#tag`: the list you are looking at, or the Inbox from All / Pinned / Completed / Trash. A small "Saved to Movies – Show" message appears when the item lands in a list you are not looking at.
+- **New items appear at the top** (Inbox behaviour). Pinned items stay above the others.
+- **Drag to reorder** works inside a list (not in All / Pinned / Completed / Trash, which mix several lists). On touch screens, press and hold to drag.
+- **Swipes on phones**: swipe right to tick off, swipe left to delete (with Undo).
+- **Confirmations** use the system dialog only for things that can't be undone (delete a list, delete forever, empty Trash, sign out). Everything else has an Undo message or can simply be toggled back.
+- **Search** covers titles, notes and list names, but not the Trash.
+
+## PWA (web version)
+
+- **Updates**: a new version shows "A new version is ready – Reload" instead of reloading by itself, so a reload never interrupts typing.
+- **History-mode URLs** (`/list/inbox`) on the web, with an `.htaccess` fallback for cPanel. The desktop app uses `#/` URLs because it serves files from a custom protocol.
+- **Port 1420** for the dev server, because 5173 was already taken by another program on this PC (1420 is also Tauri's default).
+
+## Desktop (Tauri v2)
+
+- **Installer**: NSIS `setup.exe`, installed per user (no admin rights). MSI was left out to keep the build simple.
+- **Quick-capture window**: a second, hidden, transparent, borderless, always-on-top window that is created at start-up and shown or hidden by **Ctrl+Shift+Space** (which toggles). It shares IndexedDB with the main window, so items appear there at once. It also hides when it loses focus, like Spotlight.
+- If **Ctrl+Shift+Space is already taken** by another program, the app still starts and logs a warning; only the shortcut is missing.
+- **Closing any window hides it.** Quit is in the tray menu. A second launch brings the running app to the front (single instance).
+- **Start with Windows** uses the official autostart plugin and passes `--minimized`, so the app starts in the tray without a window.
+- **No service worker** inside the desktop app (not needed; files are local).
+- **Content-Security-Policy** is left at Tauri's default (`null`) to avoid breaking the Supabase connection and the inline theme script. Adding a strict CSP is a possible next step.
+
 ## Quick capture syntax
 
 - `#name` anywhere in the text (at the start or after a space) chooses the list. Only the **first** tag is used and removed; later tags stay in the text. Matching ignores case, spaces, `-`, `_` and accents. A new list is created from the tag with a capital first letter (`#movies` → "Movies", `#to_watch` → "To watch"). `#inbox` means the Inbox.

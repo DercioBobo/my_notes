@@ -15,7 +15,7 @@ Each phase ends with: lint, type check, unit tests, build, and a git commit.
 | 9 | Supabase and sign-in | ✅ Done (tested without a real Supabase project; see below) |
 | 10 | Sync | ✅ Done (algorithm tested against a simulated server) |
 | 11 | PWA | ✅ Done |
-| 12 | Desktop (Tauri) | ⏳ |
+| 12 | Desktop (Tauri) | ✅ Done (installer built; tray/shortcut not tried by hand) |
 | 13 | Polish | ⏳ |
 | 14 | Final automated test | ⏳ |
 
@@ -32,3 +32,4 @@ Each phase ends with: lint, type check, unit tests, build, and a git commit.
 - **Phase 10**: Sync engine (`src/sync/`). It pushes dirty rows (upsert), then pulls rows newer than the last seen server sequence number. A database trigger keeps the newest `updated_at`, so the most recent edit wins on the server and on every device. It syncs on start, 0.8 s after local edits (from any window), on reconnect, when the app becomes visible, on realtime events from other devices, every 5 minutes, and on "Sync now". Failures retry after 30 s and never block the interface. SQL with RLS is in `supabase/schema.sql`. 8 new unit tests cover two devices, offline pushes, conflicts, deletions and paging, run against a simulated server.
   - **Not tested against a real Supabase project** (no keys tonight). The first real sign-in is the moment to check it (see README → "First sync check").
 - **Phase 11**: PWA with `vite-plugin-pwa` (Workbox). All files are precached and unknown paths fall back to `index.html`. It has a manifest, icons (any, maskable, Apple touch) and iPhone meta tags. A new version shows a "Reload" toast instead of reloading while you type. The service worker is not used inside the desktop app. `public/.htaccess` handles cPanel: HTTPS redirect, page refresh on any path, and caching rules. Checked on the production build: after the first visit, going offline and opening a deep link works, and capture, search and Settings all work offline.
+- **Phase 12**: Tauri v2 app in `src-tauri/`. It has a tray icon (left-click opens; menu with Open / Quick capture / Quit). Closing a window hides it to the tray. **Ctrl+Shift+Space** toggles a centred, borderless quick-capture window that shares the database with the main window. There is a single-instance guard, and "Start with Windows" (autostart, starts hidden in the tray) is in Settings. The Rust tools were already on this PC, so the **real build was made**: `src-tauri\target\release\bundle\nsis\My Notes_1.0.0_x64-setup.exe` (1.4 MB) and `src-tauri\target\release\my-notes.exe`. A launch test showed the app starts and opens its "My Notes" window. Because the PC was locked overnight, the tray menu, the global shortcut and autostart could not be clicked through by hand (see Known problems).
