@@ -30,4 +30,4 @@ Choices made while building, where the brief left room. Each one picks the simpl
 - Text after ` // ` becomes the note body. A `!` inside the body is kept as text.
 - With no `#tag`, the item goes to the list you are looking at, or to the Inbox when you are in All / Pinned / Completed / Trash.
 - If only a tag is typed (`#movies`), nothing is saved.
-- In the `#` suggestions, **Tab** or **Enter** completes the highlighted list. If the tag you typed already matches a list exactly, Enter saves right away.
+- In the `#` suggestions, **Tab** completes the highlighted entry. **Enter** completes only when you have partly typed the name of an *existing* list (`#mo` → `#Movies`). If the tag already matches a list exactly, or would create a new list (`Dune 3 #movies` when Movies doesn't exist yet), Enter saves right away. To create a new list whose name starts like an existing one, arrow down to "Create list …" or press Space before Enter.

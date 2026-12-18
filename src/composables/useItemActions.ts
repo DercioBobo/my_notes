@@ -1,0 +1,121 @@
+import { useRoute, useRouter } from 'vue-router'
+import {
+  ArchiveRestore,
+  CircleCheck,
+  Circle,
+  Copy,
+  FolderInput,
+  Inbox,
+  Pin,
+  PinOff,
+  Trash2,
+  X,
+} from '@lucide/vue'
+import * as repo from '@/db/repo'
+import { INBOX_ID, type ItemRecord } from '@/db/types'
+import { useDataStore } from '@/stores/data'
+import { useUiStore } from '@/stores/ui'
+import type { MenuEntry } from '@/stores/menu'
+import { itemIdFromRoute, scopeFromRoute, scopeRoute } from '@/lib/routes'
+
+export const listColorVar = (color: string) => `var(--c-${color})`
+
+/** Item actions shared by rows, the editor, swipes and keyboard shortcuts. */
+export function useItemActions() {
+  const data = useDataStore()
+  const ui = useUiStore()
+  const route = useRoute()
+  const router = useRouter()
+
+  function closeEditorIf(id: string) {
+    if (itemIdFromRoute(route) === id) router.replace(scopeRoute(scopeFromRoute(route)))
+  }
+
+  async function toggleComplete(item: ItemRecord) {
+    await repo.toggleComplete(item.id)
+  }
+
+  async function togglePin(item: ItemRecord) {
+    await repo.togglePin(item.id)
+  }
+
+  async function move(item: ItemRecord, listId: string) {
+    if (data.effectiveListId(item) === listId) return
+    await repo.moveItem(item.id, listId)
+    ui.toast(`Moved to ${data.listName(listId)}`)
+  }
+
+  async function duplicate(item: ItemRecord) {
+    const copy = await repo.duplicateItem(item.id)
+    if (copy) ui.toast('Duplicated')
+  }
+
+  async function trash(item: ItemRecord) {
+    closeEditorIf(item.id)
+    await repo.trashItem(item.id)
+    ui.toast('Moved to Trash', { label: 'Undo', run: () => repo.restoreItem(item.id) })
+  }
+
+  async function restore(item: ItemRecord) {
+    await repo.restoreItem(item.id)
+    ui.toast(`Restored to ${data.listName(data.effectiveListId(item))}`)
+  }
+
+  async function purge(item: ItemRecord) {
+    if (!window.confirm(`Delete "${item.title || 'Untitled'}" forever? This cannot be undone.`))
+      return
+    closeEditorIf(item.id)
+    await repo.purgeItem(item.id)
+  }
+
+  function moveEntries(item: ItemRecord): MenuEntry[] {
+    const current = data.effectiveListId(item)
+    return [
+      { label: 'Inbox', icon: Inbox, checked: current === INBOX_ID, run: () => move(item, INBOX_ID) },
+      ...data.lists.map((l) => ({
+        label: l.name,
+        dot: listColorVar(l.color),
+        checked: current === l.id,
+        run: () => move(item, l.id),
+      })),
+    ]
+  }
+
+  function menuEntries(item: ItemRecord): MenuEntry[] {
+    if (item.deletedAt) {
+      return [
+        { label: 'Restore', icon: ArchiveRestore, run: () => restore(item) },
+        { label: 'Delete forever', icon: X, danger: true, run: () => purge(item) },
+      ]
+    }
+    return [
+      {
+        label: item.completed ? 'Mark as not done' : 'Mark as done',
+        icon: item.completed ? Circle : CircleCheck,
+        hint: 'X',
+        run: () => toggleComplete(item),
+      },
+      {
+        label: item.pinned ? 'Unpin' : 'Pin',
+        icon: item.pinned ? PinOff : Pin,
+        hint: 'P',
+        run: () => togglePin(item),
+      },
+      { label: 'Move to', icon: FolderInput, hint: 'M', children: () => moveEntries(item) },
+      { label: 'Duplicate', icon: Copy, run: () => duplicate(item) },
+      { label: 'Delete', icon: Trash2, danger: true, hint: 'Del', run: () => trash(item) },
+    ]
+  }
+
+  return {
+    toggleComplete,
+    togglePin,
+    move,
+    duplicate,
+    trash,
+    restore,
+    purge,
+    menuEntries,
+    moveEntries,
+  }
+}

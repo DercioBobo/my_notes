@@ -29,8 +29,15 @@ export async function findListByName(name: string): Promise<ListRecord | undefin
   return all.find((l) => !l.deletedAt && normalizeName(l.name) === key)
 }
 
-export async function createList(name: string, color: ListColor = 'blue'): Promise<ListRecord> {
+/** Colours given to new lists in turn (blue is left for the Inbox until last). */
+const AUTO_COLORS: ListColor[] = ['orange', 'green', 'purple', 'pink', 'teal', 'red', 'yellow', 'blue', 'gray']
+
+export async function createList(name: string, color?: ListColor): Promise<ListRecord> {
   const now = Date.now()
+  if (!color) {
+    const count = await db.lists.filter((l) => !l.deletedAt).count()
+    color = AUTO_COLORS[count % AUTO_COLORS.length] as ListColor
+  }
   const list: ListRecord = {
     id: newId(),
     name: name.trim() || 'New List',

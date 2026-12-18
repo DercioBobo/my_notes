@@ -1,3 +1,415 @@
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import {
+  ChevronRight,
+  CircleCheck,
+  Ellipsis,
+  Inbox,
+  Layers,
+  List,
+  Menu,
+  Palette,
+  Pencil,
+  Pin,
+  Trash2,
+} from '@lucide/vue'
+import CaptureBar from '@/components/CaptureBar.vue'
+import ItemRow from '@/components/ItemRow.vue'
+import ItemEditor from '@/components/ItemEditor.vue'
+import EmptyState from '@/components/EmptyState.vue'
+import ListDialog from '@/components/ListDialog.vue'
+import { INBOX_ID, type ItemRecord } from '@/db/types'
+import { deleteList, emptyTrash, reorderItem, type CaptureResult } from '@/db/repo'
+import { VIEW_TITLES, useDataStore } from '@/stores/data'
+import { useUiStore } from '@/stores/ui'
+import { useMenuStore } from '@/stores/menu'
+import { itemIdFromRoute, scopeFromRoute, scopeRoute } from '@/lib/routes'
+import { isTyping } from '@/lib/platform'
+import { listColorVar, useItemActions } from '@/composables/useItemActions'
+import { neighbours, useSortable } from '@/composables/useSortable'
+import { useMediaQuery } from '@/composables/useMediaQuery'
+
+const route = useRoute()
+const router = useRouter()
+const data = useDataStore()
+const ui = useUiStore()
+const menu = useMenuStore()
+const actions = useItemActions()
+const wide = useMediaQuery('(min-width: 1024px)')
+
+const scope = computed(() => scopeFromRoute(route))
+const itemId = computed(() => itemIdFromRoute(route))
+const list = computed(() =>
+  scope.value.kind === 'list' ? (data.listById.get(scope.value.id) ?? null) : null,
+)
+
+const title = computed(() => {
+  const s = scope.value
+  if (s.kind === 'view') return VIEW_TITLES[s.id]
+  return s.id === INBOX_ID ? 'Inbox' : (list.value?.name ?? '')
+})
+
+const color = computed(() => {
+  const s = scope.value
+  if (s.kind === 'list') return list.value ? listColorVar(list.value.color) : 'var(--accent)'
+  return { all: 'var(--ink)', pinned: 'var(--c-orange)', completed: 'var(--c-green)', trash: 'var(--muted)' }[
+    s.id
+  ]
+})
+
+const groups = computed(() => data.itemsFor(scope.value))
+const showCompleted = ref(false)
+const canCapture = computed(
+  () => !(scope.value.kind === 'view' && ['completed', 'trash'].includes(scope.value.id)),
+)
+const defaultListId = computed(() => (scope.value.kind === 'list' ? scope.value.id : INBOX_ID))
+const showListBadge = computed(() => scope.value.kind === 'view')
+const isTrash = computed(() => scope.value.kind === 'view' && scope.value.id === 'trash')
+
+// A list that no longer exists (deleted here or on another device) -> back to the Inbox.
+watch(
+  [() => data.ready, scope, () => data.lists],
+  () => {
+    const s = scope.value
+    if (data.ready && s.kind === 'list' && !data.listExists(s.id)) {
+      router.replace(scopeRoute({ kind: 'list', id: INBOX_ID }))
+    }
+  },
+  { immediate: true },
+)
+
+// ------------------------------------------------------------ editor
+const openItem = computed(() => (itemId.value ? (data.itemById.get(itemId.value) ?? null) : null))
+
+watch(
+  [() => data.ready, itemId, openItem],
+  () => {
+    if (data.ready && itemId.value && !openItem.value) closeEditor()
+  },
+  { immediate: true },
+)
+
+function open(item: ItemRecord) {
+  ui.selectedId = item.id
+  router.push(scopeRoute(scope.value, item.id))
+}
+
+function closeEditor() {
+  router.replace(scopeRoute(scope.value))
+}
+
+// ------------------------------------------------------------ capture
+function onSaved(result: CaptureResult) {
+  ui.selectedId = result.item.id
+  const s = scope.value
+  const visibleHere =
+    (s.kind === 'list' && s.id === result.listId) ||
+    (s.kind === 'view' && (s.id === 'all' || (s.id === 'pinned' && result.item.pinned)))
+  if (!visibleHere) {
+    ui.toast(`Saved to ${result.listName}`, {
+      label: 'Show',
+      run: () => router.push(scopeRoute({ kind: 'list', id: result.listId })),
+    })
+  } else if (result.createdList) {
+    ui.toast(`Created list "${result.listName}"`)
+  }
+}
+
+// ------------------------------------------------------------ reorder
+const sortEl = ref<HTMLElement | null>(null)
+const canReorder = computed(() => scope.value.kind === 'list')
+useSortable(
+  sortEl,
+  (oldIndex, newIndex) => {
+    const { moved, before, after } = neighbours(groups.value.open, oldIndex, newIndex, (i) => i.sortOrder)
+    if (moved) reorderItem(moved.id, before, after)
+  },
+  canReorder,
+)
+
+// ------------------------------------------------------------ list menu
+const dialogOpen = ref(false)
+
+function openListMenu(e: MouseEvent) {
+  const l = list.value
+  if (!l) return
+  menu.openAt(e.currentTarget as HTMLElement, [
+    { label: 'Rename', icon: Pencil, run: () => (dialogOpen.value = true) },
+    { label: 'Change colour', icon: Palette, run: () => (dialogOpen.value = true) },
+    {
+      label: 'Delete list',
+      icon: Trash2,
+      danger: true,
+      run: async () => {
+        const n = data.counts.perList.get(l.id) ?? 0
+        const msg = n
+          ? `Delete "${l.name}"? Its ${n} open item${n === 1 ? '' : 's'} will move to the Inbox.`
+          : `Delete "${l.name}"?`
+        if (!window.confirm(msg)) return
+        await router.replace(scopeRoute({ kind: 'list', id: INBOX_ID }))
+        await deleteList(l.id)
+        ui.toast(`Deleted "${l.name}"`)
+      },
+    },
+  ])
+}
+
+async function onEmptyTrash() {
+  if (!window.confirm('Delete everything in the Trash forever? This cannot be undone.')) return
+  const n = await emptyTrash()
+  ui.toast(`Deleted ${n} item${n === 1 ? '' : 's'} forever`)
+}
+
+// ------------------------------------------------------------ empty states
+const empty = computed(() => {
+  const s = scope.value
+  if (s.kind === 'list') {
+    return s.id === INBOX_ID
+      ? {
+          icon: Inbox,
+          title: 'Your inbox is clear',
+          text: 'Type above and press Enter. Add #list to file it, ! to pin it, or // to add a note.',
+        }
+      : { icon: List, title: `Nothing in ${title.value} yet`, text: 'Type above to add the first item.' }
+  }
+  return {
+    all: { icon: Layers, title: 'Nothing here yet', text: 'Everything you capture shows up here.' },
+    pinned: {
+      icon: Pin,
+      title: 'No pinned items',
+      text: 'End an item with ! to pin it, or press P on a selected item.',
+    },
+    completed: {
+      icon: CircleCheck,
+      title: 'Nothing completed yet',
+      text: 'Ticked-off items are kept here.',
+    },
+    trash: {
+      icon: Trash2,
+      title: 'Trash is empty',
+      text: 'Deleted items stay here for 30 days before they are removed for ever.',
+    },
+  }[s.id]
+})
+
+// ------------------------------------------------------------ keyboard navigation
+const navItems = computed(() => [
+  ...groups.value.open,
+  ...(showCompleted.value ? groups.value.completed : []),
+])
+const selected = computed(() => navItems.value.find((i) => i.id === ui.selectedId) ?? null)
+
+async function select(item: ItemRecord | undefined) {
+  if (!item) return
+  ui.selectedId = item.id
+  await nextTick()
+  document
+    .querySelector(`[data-id="${item.id}"]`)
+    ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+}
+
+function step(delta: number) {
+  const list = navItems.value
+  if (!list.length) return
+  const i = list.findIndex((x) => x.id === ui.selectedId)
+  const next = i < 0 ? (delta > 0 ? 0 : list.length - 1) : Math.min(list.length - 1, Math.max(0, i + delta))
+  select(list[next])
+}
+
+function onKeydown(e: KeyboardEvent) {
+  if (e.defaultPrevented || ui.searchOpen || ui.cheatSheetOpen || menu.current) return
+  if (document.querySelector('[role="dialog"]')) return
+  if (isTyping(e.target)) return
+  if (e.ctrlKey || e.metaKey || e.altKey) return
+  // A focused button already handles Space / Enter itself.
+  const onControl = (e.target as HTMLElement | null)?.closest?.('button, a, [role="checkbox"]')
+  if (onControl && (e.key === ' ' || e.key === 'Enter')) return
+  const item = selected.value
+  switch (e.key) {
+    case 'j':
+    case 'ArrowDown':
+      e.preventDefault()
+      step(1)
+      break
+    case 'k':
+    case 'ArrowUp':
+      e.preventDefault()
+      step(-1)
+      break
+    case 'Enter':
+    case 'o':
+      if (item) {
+        e.preventDefault()
+        open(item)
+      }
+      break
+    case 'x':
+    case ' ':
+      if (item && !item.deletedAt) {
+        e.preventDefault()
+        actions.toggleComplete(item)
+      }
+      break
+    case 'p':
+      if (item && !item.deletedAt) actions.togglePin(item)
+      break
+    case 'm':
+      if (item && !item.deletedAt) {
+        const el = document.querySelector<HTMLElement>(`[data-id="${item.id}"]`)
+        if (el) menu.openAt(el, actions.moveEntries(item))
+      }
+      break
+    case 'Delete':
+    case 'Backspace':
+      if (item) {
+        e.preventDefault()
+        const i = navItems.value.findIndex((x) => x.id === item.id)
+        const next = navItems.value[i + 1] ?? navItems.value[i - 1]
+        if (item.deletedAt) actions.purge(item)
+        else actions.trash(item)
+        ui.selectedId = next?.id ?? null
+      }
+      break
+    case 'Escape':
+      if (itemId.value) closeEditor()
+      else ui.selectedId = null
+      break
+  }
+}
+
+function onSelectFirst() {
+  select(navItems.value[0])
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', onKeydown)
+  window.addEventListener('mynotes:select-first', onSelectFirst)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('mynotes:select-first', onSelectFirst)
+})
+
+// New scope: reset the Completed section and the selection.
+watch(
+  () => route.path.split('/').slice(0, 3).join('/'),
+  () => {
+    showCompleted.value = scope.value.kind === 'view' && scope.value.id === 'completed'
+    if (!itemId.value) ui.selectedId = null
+  },
+)
+</script>
+
 <template>
-  <main class="p-8">My Notes</main>
+  <div class="flex h-full min-w-0">
+    <section class="flex min-w-0 flex-1 flex-col bg-surface" :aria-label="title">
+      <header
+        class="flex items-center gap-2 px-4 pt-[max(1rem,env(safe-area-inset-top))] md:px-8 md:pt-7"
+      >
+        <button
+          type="button"
+          class="icon-btn -ml-2 md:hidden"
+          aria-label="Show lists"
+          @click="ui.sidebarOpen = true"
+        >
+          <Menu :size="20" />
+        </button>
+        <h1
+          class="min-w-0 flex-1 truncate text-[28px] font-bold tracking-tight md:text-[32px]"
+          :style="{ color }"
+        >
+          {{ title }}
+        </h1>
+        <button
+          v-if="isTrash && groups.open.length"
+          type="button"
+          class="btn-danger h-8 px-3 text-[13px]"
+          @click="onEmptyTrash"
+        >
+          Empty Trash
+        </button>
+        <button
+          v-if="list"
+          type="button"
+          class="icon-btn"
+          :aria-label="`Options for ${list.name}`"
+          @click="openListMenu"
+        >
+          <Ellipsis :size="20" />
+        </button>
+      </header>
+
+      <div v-if="canCapture" class="relative z-20 px-3 pt-3 pb-1 md:px-7">
+        <CaptureBar :default-list-id="defaultListId" @saved="onSaved" />
+      </div>
+      <p v-else-if="isTrash" class="px-4 pt-1 text-[13px] text-muted md:px-8">
+        Items are deleted for ever after 30 days.
+      </p>
+
+      <div class="min-h-0 flex-1 overflow-y-auto px-2 pt-2 pb-28 md:px-6">
+        <template v-if="data.ready">
+          <ul ref="sortEl" class="relative space-y-px" :aria-label="`${title} items`">
+            <ItemRow
+              v-for="item in groups.open"
+              :key="item.id"
+              :item="item"
+              :selected="ui.selectedId === item.id"
+              :active="itemId === item.id"
+              :show-list="showListBadge"
+              @open="open(item)"
+            />
+          </ul>
+
+          <EmptyState
+            v-if="!groups.open.length && !groups.completed.length"
+            :icon="empty.icon"
+            :title="empty.title"
+            :text="empty.text"
+            :color="color === 'var(--ink)' ? undefined : color"
+          />
+
+          <section v-if="groups.completed.length" class="mt-4">
+            <button
+              type="button"
+              class="flex items-center gap-1.5 rounded-lg px-3 py-2 text-[14px] font-semibold text-muted hover:text-ink"
+              :aria-expanded="showCompleted"
+              @click="showCompleted = !showCompleted"
+            >
+              <ChevronRight
+                :size="16"
+                class="transition-transform duration-200"
+                :class="{ 'rotate-90': showCompleted }"
+              />
+              Completed
+              <span class="font-normal tabular-nums">{{ groups.completed.length }}</span>
+            </button>
+            <ul v-if="showCompleted" class="space-y-px" aria-label="Completed items">
+              <ItemRow
+                v-for="item in groups.completed"
+                :key="item.id"
+                :item="item"
+                :selected="ui.selectedId === item.id"
+                :active="itemId === item.id"
+                :show-list="showListBadge"
+                @open="open(item)"
+              />
+            </ul>
+          </section>
+        </template>
+      </div>
+    </section>
+
+    <Transition :name="wide ? '' : 'slide'">
+      <aside
+        v-if="openItem"
+        class="fixed inset-0 z-40 flex flex-col bg-surface md:left-auto md:w-[480px] md:border-l md:border-line md:shadow-2xl lg:static lg:z-auto lg:w-[min(46%,620px)] lg:shadow-none"
+        aria-label="Editor"
+      >
+        <ItemEditor :key="openItem.id" :item="openItem" @close="closeEditor" />
+      </aside>
+    </Transition>
+
+    <ListDialog :open="dialogOpen" :list="list" @close="dialogOpen = false" />
+  </div>
 </template>

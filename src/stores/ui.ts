@@ -26,7 +26,7 @@ export const useUiStore = defineStore('ui', () => {
 
   function toast(message: string, action?: Toast['action'], ms = 4000) {
     const id = nextToast++
-    toasts.value = [...toasts.value.slice(-2), { id, message, action }]
+    toasts.value = [...toasts.value.slice(-1), { id, message, action }]
     setTimeout(() => dismiss(id), ms)
   }
 

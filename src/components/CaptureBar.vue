@@ -1,0 +1,252 @@
+<script setup lang="ts">
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { CornerDownLeft, Inbox, Plus } from '@lucide/vue'
+import { captureItem, type CaptureResult } from '@/db/repo'
+import { INBOX_ID } from '@/db/types'
+import { tagAtCaret } from '@/lib/parseCapture'
+import { normalizeName, tagToListName } from '@/lib/text'
+import { useDataStore } from '@/stores/data'
+import { useUiStore } from '@/stores/ui'
+import { listColorVar } from '@/composables/useItemActions'
+
+const props = withDefaults(
+  defineProps<{
+    /** List used when the text has no #tag. */
+    defaultListId?: string
+    /** Larger standalone style for the desktop quick-capture window. */
+    standalone?: boolean
+  }>(),
+  { defaultListId: INBOX_ID, standalone: false },
+)
+const emit = defineEmits<{ saved: [result: CaptureResult]; escape: [] }>()
+
+const data = useDataStore()
+const ui = useUiStore()
+const input = ref<HTMLInputElement | null>(null)
+const text = ref('')
+const caret = ref(0)
+const active = ref(0)
+const focused = ref(false)
+
+const targetName = computed(() =>
+  props.defaultListId === INBOX_ID ? 'Inbox' : data.listName(props.defaultListId),
+)
+
+// ------------------------------------------------------------ #list suggestions
+const tag = computed(() => (focused.value ? tagAtCaret(text.value, caret.value) : null))
+
+interface Suggestion {
+  name: string
+  tag: string
+  color: string | null
+  isNew: boolean
+}
+
+const suggestions = computed<Suggestion[]>(() => {
+  const t = tag.value
+  if (!t) return []
+  const q = normalizeName(t.query)
+  const all = [
+    { name: 'Inbox', color: null as string | null },
+    ...data.lists.map((l) => ({ name: l.name, color: listColorVar(l.color) })),
+  ]
+  const matches = all
+    .filter((l) => normalizeName(l.name).includes(q))
+    .sort(
+      (a, b) =>
+        Number(normalizeName(b.name).startsWith(q)) - Number(normalizeName(a.name).startsWith(q)),
+    )
+    .slice(0, 6)
+    .map((l) => ({ ...l, tag: tagFor(l.name), isNew: false }))
+  if (q && !all.some((l) => normalizeName(l.name) === q)) {
+    matches.push({ name: tagToListName(t.query), tag: t.query, color: null, isNew: true })
+  }
+  return matches
+})
+
+/** A tag that can be typed for a list name ("Work Stuff" -> "WorkStuff"). */
+function tagFor(name: string) {
+  return name.replace(/[^\p{L}\p{N}_-]/gu, '')
+}
+
+const exactMatch = computed(() => {
+  const t = tag.value
+  if (!t?.query) return false
+  const q = normalizeName(t.query)
+  return q === 'inbox' || data.lists.some((l) => normalizeName(l.name) === q)
+})
+
+const showSuggestions = computed(() => suggestions.value.length > 0)
+
+watch(suggestions, () => (active.value = 0))
+
+function syncCaret() {
+  caret.value = input.value?.selectionStart ?? text.value.length
+}
+
+async function accept(s: Suggestion) {
+  const t = tag.value
+  if (!t) return
+  const before = text.value.slice(0, t.start)
+  const after = text.value.slice(t.end).replace(/^\s*/, '')
+  const insert = `#${s.tag} `
+  text.value = before + insert + after
+  await nextTick()
+  const pos = before.length + insert.length
+  input.value?.setSelectionRange(pos, pos)
+  syncCaret()
+}
+
+// ------------------------------------------------------------ save
+async function save() {
+  const value = text.value
+  if (!value.trim()) return
+  // Clear right away so the next item can be typed immediately.
+  text.value = ''
+  caret.value = 0
+  try {
+    const result = await captureItem(value, props.defaultListId)
+    if (!result) {
+      text.value = value
+      return
+    }
+    emit('saved', result)
+  } catch (e) {
+    console.error(e)
+    text.value = value
+    ui.toast('Could not save. Please try again.')
+  }
+}
+
+function onKeydown(e: KeyboardEvent) {
+  if (e.isComposing) return
+  if (showSuggestions.value) {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      active.value = (active.value + 1) % suggestions.value.length
+      return
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      active.value = (active.value - 1 + suggestions.value.length) % suggestions.value.length
+      return
+    }
+    const s = suggestions.value[active.value]
+    // Tab always completes. Enter completes only a partly typed *existing* list
+    // ("#mo" -> "#Movies"); for a brand-new list ("#movies") Enter saves right away.
+    const enterCompletes = e.key === 'Enter' && !exactMatch.value && s && !s.isNew
+    if (s && (e.key === 'Tab' || enterCompletes)) {
+      e.preventDefault()
+      accept(s)
+      return
+    }
+  }
+  if (e.key === 'Enter') {
+    e.preventDefault()
+    save()
+  } else if (e.key === 'Escape') {
+    e.preventDefault()
+    e.stopPropagation()
+    if (text.value) text.value = ''
+    else {
+      input.value?.blur()
+      emit('escape')
+    }
+  } else if (e.key === 'ArrowDown' && !text.value) {
+    // Jump from the capture bar into the list.
+    e.preventDefault()
+    input.value?.blur()
+    window.dispatchEvent(new CustomEvent('mynotes:select-first'))
+  }
+}
+
+function focus() {
+  input.value?.focus({ preventScroll: true })
+}
+
+watch(() => ui.captureFocusTick, focus)
+onMounted(focus)
+defineExpose({ focus })
+</script>
+
+<template>
+  <div class="relative">
+    <form
+      class="glass flex items-center gap-2 rounded-2xl pr-2 pl-3.5 transition-shadow duration-200"
+      :class="[standalone ? 'h-14' : 'h-12', focused ? 'ring-2 ring-accent/30' : '']"
+      role="search"
+      @submit.prevent="save"
+    >
+      <Plus :size="18" class="shrink-0 text-accent" aria-hidden="true" />
+      <input
+        ref="input"
+        v-model="text"
+        type="text"
+        enterkeyhint="done"
+        autocomplete="off"
+        autocapitalize="sentences"
+        spellcheck="true"
+        :aria-label="`New item in ${targetName}`"
+        aria-autocomplete="list"
+        :aria-expanded="showSuggestions"
+        aria-controls="capture-suggestions"
+        :placeholder="`New item in ${targetName}`"
+        class="h-full min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-muted"
+        :class="standalone ? 'text-[18px]' : 'text-[16px]'"
+        data-capture-input
+        @keydown="onKeydown"
+        @input="syncCaret"
+        @click="syncCaret"
+        @keyup="syncCaret"
+        @focus="focused = true"
+        @blur="focused = false"
+      />
+      <span
+        v-if="text"
+        class="hidden items-center gap-1 text-[12px] text-faint sm:flex"
+        aria-hidden="true"
+      >
+        <CornerDownLeft :size="13" /> to save
+      </span>
+      <span
+        v-else-if="focused"
+        class="hidden text-[12px] whitespace-nowrap text-faint md:inline"
+        aria-hidden="true"
+        >#list · ! pin · // note</span
+      >
+    </form>
+
+    <Transition name="pop">
+      <ul
+        v-if="showSuggestions"
+        id="capture-suggestions"
+        role="listbox"
+        class="glass absolute inset-x-0 top-full z-30 mt-2 overflow-hidden rounded-2xl p-1.5"
+      >
+        <li
+          v-for="(s, i) in suggestions"
+          :key="s.name + s.isNew"
+          role="option"
+          :aria-selected="i === active"
+          class="flex cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-[14px]"
+          :class="i === active ? 'bg-accent text-on-accent' : 'text-ink hover:bg-fill'"
+          @mousedown.prevent="accept(s)"
+          @mouseenter="active = i"
+        >
+          <Inbox v-if="s.name === 'Inbox' && !s.isNew" :size="15" />
+          <Plus v-else-if="s.isNew" :size="15" />
+          <span
+            v-else
+            class="size-2.5 rounded-full ring-1 ring-white/40"
+            :style="{ background: s.color ?? 'var(--accent)' }"
+          />
+          <span class="flex-1 truncate">
+            <template v-if="s.isNew">Create list “{{ s.name }}”</template>
+            <template v-else>{{ s.name }}</template>
+          </span>
+          <span class="text-[12px] opacity-60">{{ i === active ? 'Tab' : '' }}</span>
+        </li>
+      </ul>
+    </Transition>
+  </div>
+</template>

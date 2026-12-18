@@ -240,7 +240,26 @@
   @apply pointer-events-none float-left h-0 text-faint;
 }
 
+/* ------------------------------------------------------------------ drag and drop */
+.sortable-ghost {
+  opacity: 0.35;
+}
+.sortable-drag .item-row,
+.sortable-drag {
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.14);
+  border-radius: 12px;
+}
+
 /* ------------------------------------------------------------------ motion */
+@keyframes row-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+.row-in {
+  animation: row-in 0.28s var(--ease-ios);
+}
 .fade-enter-active,
 .fade-leave-active {
   transition: opacity 0.18s ease;
