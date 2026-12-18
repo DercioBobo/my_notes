@@ -3,8 +3,27 @@ import { expect, test, type Page } from '@playwright/test'
 /** The capture bar is the textbox named "New item in …". */
 const captureBar = (page: Page) => page.getByRole('textbox', { name: /^New item in / })
 
-async function openList(page: Page, name: string, isMobile: boolean) {
+/** On phones the sidebar is a drawer that must be opened first. */
+async function showSidebar(page: Page, isMobile: boolean) {
   if (isMobile) await page.getByRole('button', { name: 'Show lists' }).click()
+}
+
+/** Desktop: the cursor must already be in the capture bar. Phones need a tap first. */
+async function readyCapture(page: Page, isMobile: boolean) {
+  const capture = captureBar(page)
+  if (isMobile) await capture.click()
+  await expect(capture).toBeFocused()
+  return capture
+}
+
+/** Ctrl+K on desktop, the search button on phones. */
+async function openSearch(page: Page, isMobile: boolean) {
+  if (isMobile) await page.getByRole('button', { name: 'Search' }).click()
+  else await page.keyboard.press('Control+k')
+}
+
+async function openList(page: Page, name: string, isMobile: boolean) {
+  await showSidebar(page, isMobile)
   await page
     .getByRole('navigation', { name: 'Lists' })
     .getByRole('button', { name: new RegExp(`^${name}\\b`) })
@@ -19,9 +38,7 @@ test('final test: capture "Test #movies", find it in Movies, tick it off, find i
   await page.goto('/')
 
   // 1. The cursor is already in the capture bar (desktop; phones need a tap first).
-  const capture = captureBar(page)
-  if (isMobile) await capture.click()
-  else await expect(capture).toBeFocused()
+  const capture = await readyCapture(page, isMobile)
 
   // 2. Capture. Enter saves and clears the bar for the next item.
   await capture.fill('Test #movies')
@@ -43,8 +60,7 @@ test('final test: capture "Test #movies", find it in Movies, tick it off, find i
   await expect(completed).toHaveAttribute('aria-expanded', 'false')
 
   // 5. Find it with search (Ctrl+K on desktop, the search button on phones).
-  if (isMobile) await page.getByRole('button', { name: 'Search' }).click()
-  else await page.keyboard.press('Control+k')
+  await openSearch(page, isMobile)
   const search = page.getByRole('searchbox', { name: 'Search all items' })
   await search.fill('test')
   const result = page.getByRole('option').filter({ hasText: 'Test' })
@@ -78,7 +94,7 @@ test('pin with "!", add a note with "//", and everything survives a reload', asy
   ).toContainText('Call the bank')
 
   // Pinned view shows it.
-  if (isMobile) await page.getByRole('button', { name: 'Show lists' }).click()
+  await showSidebar(page, isMobile)
   await page.getByRole('navigation', { name: 'Lists' }).getByRole('button', { name: /Pinned/ }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Pinned' })).toBeVisible()
   await expect(page.getByText('Call the bank')).toBeVisible()
@@ -96,7 +112,7 @@ test('delete moves to Trash, and Restore brings it back', async ({ page, isMobil
   await page.getByRole('menuitem', { name: /Delete/ }).click()
   await expect(page.getByRole('list', { name: 'Inbox items' }).getByText('Old idea')).toHaveCount(0)
 
-  if (isMobile) await page.getByRole('button', { name: 'Show lists' }).click()
+  await showSidebar(page, isMobile)
   await page.getByRole('navigation', { name: 'Lists' }).getByRole('button', { name: /Trash/ }).click()
   await expect(page.getByText('30 days left')).toBeVisible()
   await page.getByRole('button', { name: 'Restore' }).click()

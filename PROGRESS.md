@@ -16,8 +16,16 @@ Each phase ends with: lint, type check, unit tests, build, and a git commit.
 | 10 | Sync | ✅ Done (algorithm tested against a simulated server) |
 | 11 | PWA | ✅ Done |
 | 12 | Desktop (Tauri) | ✅ Done (installer built; tray/shortcut not tried by hand) |
-| 13 | Polish | ⏳ |
-| 14 | Final automated test | ⏳ |
+| 13 | Polish | ✅ Done |
+| 14 | Final automated test | ✅ Done (6/6 passing) |
+
+## Summary (morning read)
+
+- **Everything in the brief is built.** Nothing was skipped. Two parts could only be checked partly tonight: the **real Supabase connection** (no keys; the logic is tested against a simulated server) and **clicking through the desktop tray and the Ctrl+Shift+Space shortcut by hand** (the PC was locked; the app was built and launched).
+- **Final state of the checks**: lint 0 problems · type check OK · **43 unit tests** · **6 end-to-end tests** (desktop + phone size) · production build OK · Windows installer built.
+- **The final test** (`e2e/app.spec.ts`, local-only mode): capture `Test #movies` → it appears in **Movies** → tick it off (moves to the collapsed Completed section) → **Ctrl+K** search finds it (shown in Movies) → it opens still ticked off. It passes on desktop and phone sizes.
+- **Try it**: `npm run dev` → <http://localhost:1420>, or install `src-tauri\target\release\bundle\nsis\My Notes_1.0.0_x64-setup.exe`.
+- **Your next step**: README → section 2 (Supabase), then "First sync check".
 
 ## Log
 
@@ -33,3 +41,23 @@ Each phase ends with: lint, type check, unit tests, build, and a git commit.
   - **Not tested against a real Supabase project** (no keys tonight). The first real sign-in is the moment to check it (see README → "First sync check").
 - **Phase 11**: PWA with `vite-plugin-pwa` (Workbox). All files are precached and unknown paths fall back to `index.html`. It has a manifest, icons (any, maskable, Apple touch) and iPhone meta tags. A new version shows a "Reload" toast instead of reloading while you type. The service worker is not used inside the desktop app. `public/.htaccess` handles cPanel: HTTPS redirect, page refresh on any path, and caching rules. Checked on the production build: after the first visit, going offline and opening a deep link works, and capture, search and Settings all work offline.
 - **Phase 12**: Tauri v2 app in `src-tauri/`. It has a tray icon (left-click opens; menu with Open / Quick capture / Quit). Closing a window hides it to the tray. **Ctrl+Shift+Space** toggles a centred, borderless quick-capture window that shares the database with the main window. There is a single-instance guard, and "Start with Windows" (autostart, starts hidden in the tray) is in Settings. The Rust tools were already on this PC, so the **real build was made**: `src-tauri\target\release\bundle\nsis\My Notes_1.0.0_x64-setup.exe` (1.4 MB) and `src-tauri\target\release\my-notes.exe`. A launch test showed the app starts and opens its "My Notes" window. Because the PC was locked overnight, the tray menu, the global shortcut and autostart could not be clicked through by hand (see Known problems).
+- **Phase 13 (polish)**: accessibility pass (labelled buttons, `role="checkbox"` ticks, focus rings, focus trap and Esc in dialogs, list/listbox roles for search and suggestions, `aria-live` toasts, reduced-motion support, darker grey for important small text). Lists created from `#tags` get rotating colours. Toasts are limited to two at a time. The "…" buttons are hidden on touch screens where they covered counts. "Sign in to sync" status. Plural wording. ESLint and Oxlint now skip generated folders.
+- **Phase 14 (final test)**: `npm run test:e2e` builds the app, serves the production build with the Supabase variables forced empty (local-only), and runs 3 scenarios on a desktop and a phone viewport: the required capture → Movies → tick off → search flow, pin + note + reload, and delete → Trash → restore. **6/6 pass.**
+
+## Known problems / not verified
+
+1. **Supabase sync has not run against a real project.** The SQL (`supabase/schema.sql`) and the client code follow the current docs, and the sync logic is unit-tested against a simulated server with the same rules. A mistake would show up as a red message in Settings → Sync. Local data is never lost by a sync error.
+2. **Desktop extras not clicked through by hand**: tray menu, Ctrl+Shift+Space window, "Start with Windows". The code compiles against the exact plugin versions and the app launches. Try these first when you wake up.
+3. **Same list created on two devices while both are offline** (e.g. `#movies` on the phone and on the PC) gives two "Movies" lists after sync. Fix: rename one or delete it (its items move to the Inbox, then move them).
+4. **Conflicts are per item, not per field**: if two devices edit the *same* item while offline, the whole newer version wins (as the brief asked), and the other edit is lost.
+5. **iPhone**: the keyboard doesn't pop up automatically on launch (iOS only allows it after a tap). Tap the capture bar.
+6. **Windows SmartScreen** warns about the unsigned installer the first time ("More info → Run anyway").
+7. **Content-Security-Policy** in the desktop app is Tauri's default (none).
+
+## Next steps
+
+- **Version 2: scheduled reminders.** `items.remind_at` already exists in IndexedDB and Postgres, always `null`. Add a date picker in the editor, a "Scheduled" view, and notifications (Tauri notification plugin on Windows; Web Push on iPhone needs a small server or a Supabase Edge Function).
+- Merge lists with the same name after sync (known problem 3).
+- A strict Content-Security-Policy for the desktop app.
+- Optional: sign the Windows installer, and add auto-update (Tauri updater plugin).
+- Optional: per-field merge for title vs. body if conflicts ever bother you.
