@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { useDataStore } from './data'
+import { useAuthStore } from './auth'
 
 /** Reactive sync status shown in the sidebar and in Settings. */
 export const useSyncStore = defineStore('sync', () => {
@@ -13,10 +14,14 @@ export const useSyncStore = defineStore('sync', () => {
   const realtime = ref(false)
 
   const data = useDataStore()
+  const auth = useAuthStore()
 
-  const status = computed<'local' | 'offline' | 'syncing' | 'error' | 'pending' | 'synced'>(() => {
+  const status = computed<
+    'local' | 'offline' | 'signedout' | 'syncing' | 'error' | 'pending' | 'synced'
+  >(() => {
     if (!enabled.value) return 'local'
     if (!online.value) return 'offline'
+    if (!auth.session) return 'signedout'
     if (syncing.value) return 'syncing'
     if (error.value) return 'error'
     if (data.pendingCount > 0) return 'pending'
@@ -29,6 +34,8 @@ export const useSyncStore = defineStore('sync', () => {
         return 'Local only'
       case 'offline':
         return data.pendingCount ? `Offline · ${data.pendingCount} to sync` : 'Offline'
+      case 'signedout':
+        return 'Sign in to sync'
       case 'syncing':
         return 'Syncing…'
       case 'error':

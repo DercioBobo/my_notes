@@ -8,13 +8,21 @@ import SearchDialog from '@/components/SearchDialog.vue'
 import CheatSheet from '@/components/CheatSheet.vue'
 import { useDataStore } from '@/stores/data'
 import { useUiStore } from '@/stores/ui'
+import { useAuthStore } from '@/stores/auth'
+import { useSyncStore } from '@/stores/sync'
 import { purgeExpiredTrash } from '@/db/repo'
+import { syncEngine } from '@/sync/engine'
+import { supabaseConfigured } from '@/sync/supabase'
 import { useGlobalShortcuts } from '@/composables/useGlobalShortcuts'
 
 const data = useDataStore()
 const ui = useUiStore()
+const auth = useAuthStore()
+const sync = useSyncStore()
 const route = useRoute()
 useGlobalShortcuts()
+
+sync.enabled = supabaseConfigured
 
 onMounted(() => {
   data.start()
@@ -23,6 +31,18 @@ onMounted(() => {
   setInterval(() => purgeExpiredTrash(), 60 * 60 * 1000)
 })
 
+// Start syncing once there is a valid session; restart when the user changes.
+watch(
+  () => auth.session?.user.id ?? null,
+  (id, oldId) => {
+    if (!supabaseConfigured) return
+    if (!id) return // keep local data usable; sync waits for a new sign-in
+    if (oldId && oldId !== id) syncEngine.restart()
+    else syncEngine.start()
+  },
+  { immediate: true },
+)
+
 watch(
   () => route.fullPath,
   () => (ui.sidebarOpen = false),
@@ -30,7 +50,8 @@ watch(
 </script>
 
 <template>
-  <div class="flex h-full overflow-hidden">
+  <RouterView v-if="route.name === 'login'" />
+  <div v-else class="flex h-full overflow-hidden">
     <!-- Sidebar: floating glass panel on larger screens -->
     <aside class="hidden w-[280px] shrink-0 p-2 pr-0 md:block">
       <div class="glass h-full overflow-hidden rounded-[22px]">
@@ -65,8 +86,8 @@ watch(
     <SearchDialog />
     <CheatSheet />
     <ContextMenu />
-    <ToastHost />
   </div>
+  <ToastHost />
 </template>
 
 <style>

@@ -23,6 +23,18 @@ Choices made while building, where the brief left room. Each one picks the simpl
 - **Import** merges by id with the same "most recent edit wins" rule, so importing the same file twice changes nothing and never creates duplicates.
 - **Export** includes everything you can see, including the Trash.
 
+## Sign-in and sync
+
+- **Local-only mode** when `VITE_SUPABASE_URL` or `VITE_SUPABASE_ANON_KEY` is missing: no sign-in screen, no network at all.
+- **Secret keys are refused**: if the key is a `service_role` JWT or starts with `sb_secret_`, the app ignores it, logs an error and stays local-only.
+- **Offline after first sign-in**: the device remembers the account (id + email) in `localStorage`. The app opens even if the access token has expired and you are offline; sync waits until Supabase can refresh the session. If the session is revoked, the app keeps your local notes and shows "Sign in to sync".
+- **Sign out** first tries to sync, warns you if changes would be lost, then **removes all notes from this device** (they stay in your account). This keeps one account's data from mixing with another's.
+- **Notes written in local-only mode** are uploaded to your account the first time you sign in, because they are still marked "not synced".
+- **Server order**: every accepted write gets a number from a Postgres sequence (`seq`). Devices ask for "everything after the last number I saw", re-reading the last 50 changes each time as a safety margin. This is simpler and safer than comparing clocks.
+- **Conflicts**: a `BEFORE INSERT OR UPDATE` trigger skips a write whose `updated_at` is older than the stored one. The same rule runs on the device when pulling. So "most recent edit wins" holds everywhere, at the level of a whole item (not per field).
+- **Primary key** is `(user_id, id)`, so the fixed `inbox` id, and anything else, can never collide with another user.
+- **Realtime** only says "something changed". The device then pulls, so a missed realtime message is never a problem (sync also runs on focus, on reconnect and every 5 minutes).
+
 ## Editor
 
 - **Toolbar**: a small floating glass pill that sticks to the top of the note while you scroll. A selection bubble menu was not used, because on phones it clashes with the system text menu and the keyboard.

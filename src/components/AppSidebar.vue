@@ -114,6 +114,7 @@ const syncDot = computed(
     ({
       local: 'bg-faint',
       offline: 'bg-(--c-orange)',
+      signedout: 'bg-(--c-orange)',
       syncing: 'bg-accent animate-pulse',
       error: 'bg-danger',
       pending: 'bg-accent',
