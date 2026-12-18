@@ -1,0 +1,33 @@
+# Decisions
+
+Choices made while building, where the brief left room. Each one picks the simplest sensible option.
+
+## Setup
+
+- **Scaffold**: official `create-vue` (Vue 3.5, Vite 8, TypeScript 6, Pinia 4, Vue Router 5, Vitest 5, Playwright, ESLint + Oxlint, Prettier). Tailwind CSS v4 through the official `@tailwindcss/vite` plugin.
+- **Accent colour**: iOS system blue (`#007AFF` light / `#0A84FF` dark), chosen by you before starting.
+- **Icons**: `@lucide/vue` (clean line icons, tree-shaken). The app icon is drawn in `scripts/make-icons.mjs` and rendered to PNG with `sharp` (`npm run icons`).
+
+## Data
+
+- **Everything is an item.** Every item can be ticked off. A "note" is simply an item with a body; there is no separate type. This keeps one code path for lists, search and sync.
+- **Inbox is built in.** It has the fixed id `inbox` on every device and is not stored as a row, so two devices can never create two Inboxes. It cannot be renamed, recoloured or deleted.
+- **Timestamps are numbers** (milliseconds since 1970), stored as `bigint` in Postgres. Comparing numbers for "most recent edit wins" is simpler and safer than comparing date strings in different formats.
+- **`updatedAt` always moves forward** on a local edit (`max(now, previous + 1)`), so a local edit always beats the version it was based on, even if the clock moved back.
+- **Reminder date for v2**: every item already has a `remindAt` column (always `null` for now). Adding reminders later needs no change to the structure.
+- **Order**: items have a numeric `sortOrder`. New items get `-createdAt`, so the newest is on top without reading other rows. Dragging sets the value halfway between the two neighbours, so a move writes only one row (good for sync).
+- **Pinned items** are shown at the top of their list.
+- **Deleting a list** soft-deletes it (tombstone, so the deletion syncs) and moves all its items, including trashed ones, to the Inbox. Items that point to a list that no longer exists (for example, added on another device while offline) are shown in the Inbox.
+- **Trash**: an item in the Trash has `deletedAt` set. After 30 days it is deleted for ever automatically (checked at start-up and every hour).
+- **Delete forever** wipes the title and body and keeps a tiny tombstone row (`purged = true`) so other devices learn about the deletion. Tombstones are never shown or exported.
+- **Import** merges by id with the same "most recent edit wins" rule, so importing the same file twice changes nothing and never creates duplicates.
+- **Export** includes everything you can see, including the Trash.
+
+## Quick capture syntax
+
+- `#name` anywhere in the text (at the start or after a space) chooses the list. Only the **first** tag is used and removed; later tags stay in the text. Matching ignores case, spaces, `-`, `_` and accents. A new list is created from the tag with a capital first letter (`#movies` → "Movies", `#to_watch` → "To watch"). `#inbox` means the Inbox.
+- `!` at the end of the title (before ` // ` if there is a body) pins the item. This also applies when it is attached to the last word (`Call bank!`).
+- Text after ` // ` becomes the note body. A `!` inside the body is kept as text.
+- With no `#tag`, the item goes to the list you are looking at, or to the Inbox when you are in All / Pinned / Completed / Trash.
+- If only a tag is typed (`#movies`), nothing is saved.
+- In the `#` suggestions, **Tab** or **Enter** completes the highlighted list. If the tag you typed already matches a list exactly, Enter saves right away.

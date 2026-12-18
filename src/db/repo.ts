@@ -1,0 +1,280 @@
+/**
+ * All local writes go through this module. Every write:
+ *  - happens in IndexedDB first (the UI never waits for the network),
+ *  - bumps `updatedAt` (used for "most recent edit wins"),
+ *  - marks the record `dirty` so the sync engine pushes it later.
+ */
+import type { JSONContent } from '@tiptap/vue-3'
+import { db } from './db'
+import { INBOX_ID, type ItemRecord, type ListColor, type ListRecord } from './types'
+import { newId } from '@/lib/id'
+import { parseCapture } from '@/lib/parseCapture'
+import { docFromText, normalizeName, tagToListName } from '@/lib/text'
+
+export const TRASH_DAYS = 30
+const DAY = 24 * 60 * 60 * 1000
+
+/** A timestamp that is always newer than the record's previous one, even if the clock moved back. */
+export function nextStamp(prev?: { updatedAt: number }): number {
+  const now = Date.now()
+  return prev && prev.updatedAt >= now ? prev.updatedAt + 1 : now
+}
+
+// ---------------------------------------------------------------- lists
+
+export async function findListByName(name: string): Promise<ListRecord | undefined> {
+  const key = normalizeName(name)
+  if (!key) return undefined
+  const all = await db.lists.toArray()
+  return all.find((l) => !l.deletedAt && normalizeName(l.name) === key)
+}
+
+export async function createList(name: string, color: ListColor = 'blue'): Promise<ListRecord> {
+  const now = Date.now()
+  const list: ListRecord = {
+    id: newId(),
+    name: name.trim() || 'New List',
+    color,
+    sortOrder: now,
+    createdAt: now,
+    updatedAt: now,
+    deletedAt: null,
+    dirty: 1,
+  }
+  await db.lists.add(list)
+  return list
+}
+
+export async function updateList(
+  id: string,
+  patch: Partial<Pick<ListRecord, 'name' | 'color' | 'sortOrder'>>,
+): Promise<void> {
+  await db.transaction('rw', db.lists, async () => {
+    const list = await db.lists.get(id)
+    if (!list) return
+    await db.lists.put({ ...list, ...patch, updatedAt: nextStamp(list), dirty: 1 })
+  })
+}
+
+/** Saves a new order for the lists (only lists whose position changed are written). */
+export async function reorderLists(orderedIds: string[]): Promise<void> {
+  await db.transaction('rw', db.lists, async () => {
+    for (const [index, id] of orderedIds.entries()) {
+      const list = await db.lists.get(id)
+      if (list && list.sortOrder !== index) {
+        await db.lists.put({ ...list, sortOrder: index, updatedAt: nextStamp(list), dirty: 1 })
+      }
+    }
+  })
+}
+
+/** Deletes a list. Its items (including trashed ones) move to the Inbox. */
+export async function deleteList(id: string): Promise<void> {
+  if (id === INBOX_ID) return
+  await db.transaction('rw', db.lists, db.items, async () => {
+    const list = await db.lists.get(id)
+    if (!list) return
+    const stamp = nextStamp(list)
+    await db.lists.put({ ...list, deletedAt: stamp, updatedAt: stamp, dirty: 1 })
+    const items = await db.items.where('listId').equals(id).toArray()
+    for (const item of items) {
+      await db.items.put({ ...item, listId: INBOX_ID, updatedAt: nextStamp(item), dirty: 1 })
+    }
+  })
+}
+
+// ---------------------------------------------------------------- items
+
+export interface CaptureResult {
+  item: ItemRecord
+  /** The list the item was saved to. */
+  listId: string
+  listName: string
+  createdList: boolean
+}
+
+/**
+ * Saves a quick-capture line. Returns null when there is nothing to save.
+ * `defaultListId` is used when the text has no #tag.
+ */
+export async function captureItem(
+  input: string,
+  defaultListId: string = INBOX_ID,
+): Promise<CaptureResult | null> {
+  const parsed = parseCapture(input)
+  if (!parsed.title && !parsed.bodyText) return null
+
+  return db.transaction('rw', db.lists, db.items, async () => {
+    let listId = defaultListId
+    let listName = 'Inbox'
+    let createdList = false
+
+    if (parsed.listTag) {
+      if (normalizeName(parsed.listTag) === normalizeName('Inbox')) {
+        listId = INBOX_ID
+      } else {
+        let list = await findListByName(parsed.listTag)
+        if (!list) {
+          list = await createList(tagToListName(parsed.listTag))
+          createdList = true
+        }
+        listId = list.id
+        listName = list.name
+      }
+    } else if (listId !== INBOX_ID) {
+      const list = await db.lists.get(listId)
+      if (!list || list.deletedAt) listId = INBOX_ID
+      else listName = list.name
+    }
+
+    const now = Date.now()
+    const item: ItemRecord = {
+      id: newId(),
+      listId,
+      title: parsed.title || 'Untitled',
+      body: parsed.bodyText ? docFromText(parsed.bodyText) : null,
+      bodyText: parsed.bodyText ?? '',
+      completed: false,
+      completedAt: null,
+      pinned: parsed.pinned,
+      // Newest first: a smaller sortOrder is shown higher.
+      sortOrder: -now,
+      remindAt: null,
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+      purged: false,
+      dirty: 1,
+    }
+    await db.items.add(item)
+    return { item, listId, listName, createdList }
+  })
+}
+
+export type ItemPatch = Partial<
+  Pick<
+    ItemRecord,
+    'title' | 'body' | 'bodyText' | 'listId' | 'pinned' | 'sortOrder' | 'completed' | 'remindAt'
+  >
+>
+
+export async function updateItem(id: string, patch: ItemPatch): Promise<void> {
+  await db.transaction('rw', db.items, async () => {
+    const item = await db.items.get(id)
+    if (!item || item.purged) return
+    const next: ItemRecord = { ...item, ...patch, updatedAt: nextStamp(item), dirty: 1 }
+    if (patch.completed !== undefined && patch.completed !== item.completed) {
+      next.completedAt = patch.completed ? Date.now() : null
+    }
+    await db.items.put(next)
+  })
+}
+
+export async function setBody(id: string, body: JSONContent | null, bodyText: string) {
+  await updateItem(id, { body, bodyText })
+}
+
+export async function toggleComplete(id: string): Promise<void> {
+  const item = await db.items.get(id)
+  if (item) await updateItem(id, { completed: !item.completed })
+}
+
+export async function togglePin(id: string): Promise<void> {
+  const item = await db.items.get(id)
+  if (item) await updateItem(id, { pinned: !item.pinned })
+}
+
+export async function moveItem(id: string, listId: string): Promise<void> {
+  await updateItem(id, { listId })
+}
+
+/** Places an item between two neighbours (by their sortOrder). */
+export async function reorderItem(
+  id: string,
+  before: number | null,
+  after: number | null,
+): Promise<void> {
+  let sortOrder: number
+  if (before === null && after === null) return
+  else if (before === null) sortOrder = (after as number) - 1
+  else if (after === null) sortOrder = before + 1
+  else sortOrder = (before + after) / 2
+  await updateItem(id, { sortOrder })
+}
+
+export async function duplicateItem(id: string): Promise<ItemRecord | null> {
+  const item = await db.items.get(id)
+  if (!item || item.purged) return null
+  const now = Date.now()
+  const copy: ItemRecord = {
+    ...structuredClone(item),
+    id: newId(),
+    title: item.title,
+    completed: false,
+    completedAt: null,
+    sortOrder: item.sortOrder + 0.001,
+    createdAt: now,
+    updatedAt: now,
+    deletedAt: null,
+    dirty: 1,
+  }
+  await db.items.add(copy)
+  return copy
+}
+
+export async function trashItem(id: string): Promise<void> {
+  await db.transaction('rw', db.items, async () => {
+    const item = await db.items.get(id)
+    if (!item || item.deletedAt) return
+    const stamp = nextStamp(item)
+    await db.items.put({ ...item, deletedAt: stamp, updatedAt: stamp, dirty: 1 })
+  })
+}
+
+export async function restoreItem(id: string): Promise<void> {
+  await db.transaction('rw', db.items, async () => {
+    const item = await db.items.get(id)
+    if (!item || !item.deletedAt || item.purged) return
+    await db.items.put({ ...item, deletedAt: null, updatedAt: nextStamp(item), dirty: 1 })
+  })
+}
+
+/** "Delete forever": wipes the content and keeps a tiny tombstone so other devices delete it too. */
+export async function purgeItem(id: string): Promise<void> {
+  await db.transaction('rw', db.items, async () => {
+    const item = await db.items.get(id)
+    if (!item || item.purged) return
+    const stamp = nextStamp(item)
+    await db.items.put({
+      ...item,
+      title: '',
+      body: null,
+      bodyText: '',
+      purged: true,
+      deletedAt: item.deletedAt ?? stamp,
+      updatedAt: stamp,
+      dirty: 1,
+    })
+  })
+}
+
+export async function emptyTrash(): Promise<number> {
+  const trashed = await db.items.filter((i) => !!i.deletedAt && !i.purged).toArray()
+  for (const item of trashed) await purgeItem(item.id)
+  return trashed.length
+}
+
+/** Permanently deletes items that have been in the Trash for more than 30 days. */
+export async function purgeExpiredTrash(now = Date.now()): Promise<number> {
+  const limit = now - TRASH_DAYS * DAY
+  const expired = await db.items
+    .filter((i) => !!i.deletedAt && !i.purged && (i.deletedAt as number) < limit)
+    .toArray()
+  for (const item of expired) await purgeItem(item.id)
+  return expired.length
+}
+
+/** Days left before a trashed item is deleted forever. */
+export function daysLeftInTrash(deletedAt: number, now = Date.now()): number {
+  return Math.max(0, Math.ceil((deletedAt + TRASH_DAYS * DAY - now) / DAY))
+}

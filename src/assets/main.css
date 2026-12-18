@@ -1,0 +1,298 @@
+@import 'tailwindcss';
+
+/* Dark mode follows the `.dark` class on <html> (set by the theme setting). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ------------------------------------------------------------------ tokens */
+:root {
+  --accent: #007aff;
+  --accent-soft: rgb(0 122 255 / 0.12);
+  --on-accent: #ffffff;
+  --bg: #f2f2f7; /* app background (behind glass) */
+  --surface: #ffffff; /* flat panes */
+  --raised: #ffffff; /* menus, dialogs */
+  --ink: #1c1c1e;
+  --muted: #6e6e73;
+  --faint: #aeaeb2;
+  --line: rgb(60 60 67 / 0.12);
+  --fill: rgb(120 120 128 / 0.1); /* hover / pressed */
+  --danger: #ff3b30;
+  --glass: rgb(255 255 255 / 0.62);
+  --glass-edge: rgb(255 255 255 / 0.7);
+  --glass-shadow: 0 8px 32px rgb(0 0 0 / 0.08), 0 1px 2px rgb(0 0 0 / 0.04);
+  --tint-a: rgb(0 122 255 / 0.1);
+  --tint-b: rgb(255 159 10 / 0.06);
+
+  --c-blue: #007aff;
+  --c-red: #ff3b30;
+  --c-orange: #ff9500;
+  --c-yellow: #ffcc00;
+  --c-green: #34c759;
+  --c-teal: #30b0c7;
+  --c-purple: #af52de;
+  --c-pink: #ff2d55;
+  --c-gray: #8e8e93;
+
+  color-scheme: light;
+}
+
+.dark {
+  --accent: #0a84ff;
+  --accent-soft: rgb(10 132 255 / 0.2);
+  --bg: #000000;
+  --surface: #1c1c1e;
+  --raised: #2c2c2e;
+  --ink: #f5f5f7;
+  --muted: #98989f;
+  --faint: #636366;
+  --line: rgb(84 84 88 / 0.5);
+  --fill: rgb(120 120 128 / 0.22);
+  --danger: #ff453a;
+  --glass: rgb(36 36 38 / 0.6);
+  --glass-edge: rgb(255 255 255 / 0.1);
+  --glass-shadow: 0 8px 32px rgb(0 0 0 / 0.45), 0 1px 2px rgb(0 0 0 / 0.3);
+  --tint-a: rgb(10 132 255 / 0.14);
+  --tint-b: rgb(191 90 242 / 0.07);
+
+  --c-blue: #0a84ff;
+  --c-red: #ff453a;
+  --c-orange: #ff9f0a;
+  --c-yellow: #ffd60a;
+  --c-green: #30d158;
+  --c-teal: #40c8e0;
+  --c-purple: #bf5af2;
+  --c-pink: #ff375f;
+  --c-gray: #98989d;
+
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-line: var(--line);
+  --color-fill: var(--fill);
+  --color-danger: var(--danger);
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI',
+    system-ui, Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Code', Consolas, monospace;
+  --ease-ios: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* ------------------------------------------------------------------ base */
+@layer base {
+  html,
+  body,
+  #app {
+    height: 100%;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-bg font-sans text-ink antialiased;
+    font-size: 15px;
+    line-height: 1.4;
+    overscroll-behavior: none;
+  }
+  /* A very soft wash of colour so the glass panels have something to blur. */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(60vw 50vh at 0% 0%, var(--tint-a), transparent 70%),
+      radial-gradient(50vw 50vh at 100% 100%, var(--tint-b), transparent 70%);
+  }
+  button {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 8px;
+  }
+  ::selection {
+    background: var(--accent-soft);
+  }
+}
+
+/* ------------------------------------------------------------------ components */
+@utility btn {
+  @apply inline-flex h-9 items-center justify-center gap-1.5 rounded-full px-4 text-[15px] font-medium transition-colors duration-150 select-none disabled:opacity-40;
+}
+
+@layer components {
+  /* Liquid glass: only for the sidebar, capture bar, search window and editor toolbar. */
+  .glass {
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(28px) saturate(180%);
+    backdrop-filter: blur(28px) saturate(180%);
+    box-shadow:
+      inset 0 0 0 0.5px var(--glass-edge),
+      inset 0 1px 0 var(--glass-edge),
+      var(--glass-shadow);
+  }
+
+  .btn-primary {
+    @apply btn bg-accent text-on-accent hover:brightness-110 active:brightness-95;
+  }
+  .btn-plain {
+    @apply btn bg-fill text-ink hover:bg-(--line);
+  }
+  .btn-danger {
+    @apply btn bg-fill text-danger hover:bg-(--line);
+  }
+  .icon-btn {
+    @apply inline-flex size-9 shrink-0 items-center justify-center rounded-full text-muted transition-colors duration-150 hover:bg-fill hover:text-ink active:scale-95;
+  }
+  .field {
+    @apply h-10 w-full rounded-xl border border-line bg-surface px-3 text-[15px] text-ink outline-none placeholder:text-faint focus:border-accent;
+  }
+  .section-label {
+    @apply px-3 text-[13px] font-semibold tracking-wide text-muted uppercase;
+  }
+  .kbd {
+    @apply inline-flex min-w-6 items-center justify-center rounded-md border border-line bg-surface px-1.5 font-sans text-xs font-medium text-muted;
+  }
+}
+
+/* ------------------------------------------------------------------ rich text */
+.prose-note {
+  @apply text-[16px] leading-relaxed text-ink outline-none;
+}
+.prose-note > * + * {
+  margin-top: 0.5em;
+}
+.prose-note h1 {
+  @apply text-2xl font-bold tracking-tight;
+}
+.prose-note h2 {
+  @apply text-xl font-semibold tracking-tight;
+}
+.prose-note h3 {
+  @apply text-lg font-semibold;
+}
+.prose-note ul:not([data-type='taskList']) {
+  @apply list-disc pl-6;
+}
+.prose-note ol {
+  @apply list-decimal pl-6;
+}
+.prose-note li > p {
+  margin: 0;
+}
+.prose-note a {
+  @apply text-accent underline decoration-1 underline-offset-2;
+}
+.prose-note code {
+  @apply rounded-md bg-fill px-1.5 py-0.5 font-mono text-[0.88em];
+}
+.prose-note pre {
+  @apply overflow-x-auto rounded-xl bg-fill p-3 font-mono text-[14px];
+}
+.prose-note pre code {
+  @apply bg-transparent p-0;
+}
+.prose-note blockquote {
+  @apply border-l-3 border-line pl-3 text-muted;
+}
+.prose-note hr {
+  @apply my-4 border-line;
+}
+.prose-note ul[data-type='taskList'] {
+  @apply pl-0.5;
+}
+.prose-note ul[data-type='taskList'] li {
+  @apply flex items-start gap-2.5;
+}
+.prose-note ul[data-type='taskList'] li > label {
+  @apply mt-[3px] flex shrink-0 select-none;
+}
+.prose-note ul[data-type='taskList'] li > div {
+  @apply min-w-0 flex-1;
+}
+.prose-note ul[data-type='taskList'] input[type='checkbox'] {
+  @apply size-[18px] cursor-pointer appearance-none rounded-full border-[1.5px] border-faint transition-colors;
+}
+.prose-note ul[data-type='taskList'] input[type='checkbox']:checked {
+  background: var(--accent)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.2l2.3 2.3 4.7-5' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / 14px no-repeat;
+  border-color: var(--accent);
+}
+.prose-note ul[data-type='taskList'] li[data-checked='true'] > div {
+  @apply text-muted line-through;
+}
+.prose-note p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  @apply pointer-events-none float-left h-0 text-faint;
+}
+
+/* ------------------------------------------------------------------ motion */
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.18s ease;
+}
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
+}
+.pop-enter-active,
+.pop-leave-active {
+  transition:
+    opacity 0.18s ease,
+    transform 0.22s var(--ease-ios);
+}
+.pop-enter-from,
+.pop-leave-to {
+  opacity: 0;
+  transform: scale(0.97) translateY(-6px);
+}
+.slide-enter-active,
+.slide-leave-active {
+  transition: transform 0.3s var(--ease-ios);
+}
+.slide-enter-from,
+.slide-leave-to {
+  transform: translateX(100%);
+}
+.item-move,
+.item-enter-active,
+.item-leave-active {
+  transition:
+    opacity 0.25s ease,
+    transform 0.3s var(--ease-ios);
+}
+.item-enter-from {
+  opacity: 0;
+  transform: translateY(-8px);
+}
+.item-leave-to {
+  opacity: 0;
+}
+.item-leave-active {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
