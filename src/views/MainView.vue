@@ -12,6 +12,7 @@ import {
   Palette,
   Pencil,
   Pin,
+  Search,
   Trash2,
 } from '@lucide/vue'
 import CaptureBar from '@/components/CaptureBar.vue'
@@ -218,8 +219,7 @@ function step(delta: number) {
 }
 
 function onKeydown(e: KeyboardEvent) {
-  if (e.defaultPrevented || ui.searchOpen || ui.cheatSheetOpen || menu.current) return
-  if (document.querySelector('[role="dialog"]')) return
+  if (e.defaultPrevented || ui.openModals > 0 || menu.current) return
   if (isTyping(e.target)) return
   if (e.ctrlKey || e.metaKey || e.altKey) return
   // A focused button already handles Space / Enter itself.
@@ -321,6 +321,14 @@ watch(
         >
           {{ title }}
         </h1>
+        <button
+          type="button"
+          class="icon-btn md:hidden"
+          aria-label="Search"
+          @click="ui.searchOpen = true"
+        >
+          <Search :size="20" />
+        </button>
         <button
           v-if="isTrash && groups.open.length"
           type="button"

@@ -1,0 +1,98 @@
+<script setup lang="ts">
+import { X } from '@lucide/vue'
+import AppModal from './AppModal.vue'
+import { isTauri, modKey } from '@/lib/platform'
+import { useUiStore } from '@/stores/ui'
+
+const ui = useUiStore()
+
+const groups: { title: string; rows: [string[], string][] }[] = [
+  {
+    title: 'General',
+    rows: [
+      [[modKey, 'K'], 'Search'],
+      [['N'], 'New item (jump to capture bar)'],
+      [['/'], 'New item (jump to capture bar)'],
+      [[modKey, ','], 'Settings'],
+      [['?'], 'Show these shortcuts'],
+    ],
+  },
+  {
+    title: 'Lists',
+    rows: [
+      [['1'], 'Inbox'],
+      [['2–9'], 'Your lists, in sidebar order'],
+      [['['], 'Previous list'],
+      [[']'], 'Next list'],
+    ],
+  },
+  {
+    title: 'Items',
+    rows: [
+      [['J', '↓'], 'Next item'],
+      [['K', '↑'], 'Previous item'],
+      [['Enter'], 'Open'],
+      [['X'], 'Tick off'],
+      [['P'], 'Pin / unpin'],
+      [['M'], 'Move to list'],
+      [['Del'], 'Delete (to Trash)'],
+      [['Esc'], 'Close editor'],
+    ],
+  },
+  {
+    title: 'Quick capture',
+    rows: [
+      [['#list'], 'Save to a list (creates it)'],
+      [['!'], 'Pin (at the end)'],
+      [['//'], 'Text after it becomes the note'],
+      [['Tab'], 'Complete a list name'],
+      [['↓'], 'Go to the list below'],
+    ],
+  },
+  {
+    title: 'Editor',
+    rows: [
+      [[modKey, 'B'], 'Bold'],
+      [[modKey, 'I'], 'Italic'],
+      [[modKey, 'Shift', '9'], 'Checklist'],
+      [[modKey, 'Shift', '8'], 'Bulleted list'],
+      [[modKey, 'E'], 'Code'],
+    ],
+  },
+]
+
+if (isTauri) {
+  groups[0]!.rows.push([['Ctrl', 'Shift', 'Space'], 'Quick capture from anywhere in Windows'])
+}
+</script>
+
+<template>
+  <AppModal
+    :open="ui.cheatSheetOpen"
+    label="Keyboard shortcuts"
+    width="max-w-3xl"
+    @close="ui.cheatSheetOpen = false"
+  >
+    <div class="flex items-center justify-between px-6 pt-5">
+      <h2 class="text-[19px] font-bold">Keyboard shortcuts</h2>
+      <button type="button" class="icon-btn" aria-label="Close" @click="ui.cheatSheetOpen = false">
+        <X :size="18" />
+      </button>
+    </div>
+    <div class="grid max-h-[70vh] gap-x-10 gap-y-6 overflow-y-auto px-6 pt-4 pb-6 sm:grid-cols-2">
+      <section v-for="g in groups" :key="g.title">
+        <h3 class="mb-2 text-[12px] font-semibold tracking-wide text-muted uppercase">
+          {{ g.title }}
+        </h3>
+        <dl class="space-y-1.5">
+          <div v-for="[keys, label] in g.rows" :key="label + keys.join()" class="flex items-center gap-3">
+            <dt class="flex min-w-32 shrink-0 gap-1">
+              <kbd v-for="k in keys" :key="k" class="kbd">{{ k }}</kbd>
+            </dt>
+            <dd class="text-[14px] text-ink">{{ label }}</dd>
+          </div>
+        </dl>
+      </section>
+    </div>
+  </AppModal>
+</template>

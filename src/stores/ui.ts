@@ -18,6 +18,8 @@ export const useUiStore = defineStore('ui', () => {
   /** Incremented to ask the capture bar to take focus. */
   const captureFocusTick = ref(0)
   const toasts = ref<Toast[]>([])
+  /** Number of open dialogs (shortcuts are paused while one is open). */
+  const openModals = ref(0)
   let nextToast = 1
 
   function focusCapture() {
@@ -41,6 +43,7 @@ export const useUiStore = defineStore('ui', () => {
     sidebarOpen,
     captureFocusTick,
     toasts,
+    openModals,
     focusCapture,
     toast,
     dismiss,

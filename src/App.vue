@@ -4,13 +4,17 @@ import { RouterView, useRoute } from 'vue-router'
 import AppSidebar from '@/components/AppSidebar.vue'
 import ContextMenu from '@/components/ContextMenu.vue'
 import ToastHost from '@/components/ToastHost.vue'
+import SearchDialog from '@/components/SearchDialog.vue'
+import CheatSheet from '@/components/CheatSheet.vue'
 import { useDataStore } from '@/stores/data'
 import { useUiStore } from '@/stores/ui'
 import { purgeExpiredTrash } from '@/db/repo'
+import { useGlobalShortcuts } from '@/composables/useGlobalShortcuts'
 
 const data = useDataStore()
 const ui = useUiStore()
 const route = useRoute()
+useGlobalShortcuts()
 
 onMounted(() => {
   data.start()
@@ -58,6 +62,8 @@ watch(
       </div>
     </main>
 
+    <SearchDialog />
+    <CheatSheet />
     <ContextMenu />
     <ToastHost />
   </div>

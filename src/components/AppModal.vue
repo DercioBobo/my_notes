@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { useUiStore } from '@/stores/ui'
 
 const props = withDefaults(
   defineProps<{
@@ -14,24 +15,35 @@ const props = withDefaults(
 )
 const emit = defineEmits<{ close: [] }>()
 const panel = ref<HTMLElement | null>(null)
+const ui = useUiStore()
 let returnFocus: HTMLElement | null = null
+let counted = false
+
+function setCounted(on: boolean) {
+  if (on === counted) return
+  counted = on
+  ui.openModals += on ? 1 : -1
+}
 
 watch(
   () => props.open,
   async (open) => {
+    setCounted(open)
     if (open) {
       returnFocus = document.activeElement as HTMLElement | null
       await nextTick()
       const target =
-        panel.value?.querySelector<HTMLElement>('[autofocus], input, textarea, button') ??
-        panel.value
+        panel.value?.querySelector<HTMLElement>('[autofocus], input, textarea') ?? panel.value
       target?.focus()
     } else {
       returnFocus?.focus?.()
       returnFocus = null
     }
   },
+  { immediate: true },
 )
+
+onBeforeUnmount(() => setCounted(false))
 
 function onKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape') {
