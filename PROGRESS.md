@@ -29,7 +29,7 @@ Each phase ends with: lint, type check, unit tests, build, and a git commit.
 
 ## Supabase and Vercel setup (2026-12-19)
 
-- Supabase project "my notes" (`jnbmgbyurbhbanrxwuas`, London): `supabase/schema.sql` applied, sign-ups off, one confirmed user. Its Site URL (Authentication → URL Configuration) should be `https://dbnotes-app.vercel.app`; the app doesn't send emails, so it isn't used yet. The app uses the publishable key.
+- Supabase project "my notes" (`jnbmgbyurbhbanrxwuas`, London): `supabase/schema.sql` applied, sign-ups off, one confirmed user. Site URL (Authentication → URL Configuration) is `https://dbnotes-app.vercel.app`. The app uses the publishable key.
 - Checked against the real project: sign-in, write and read back, older edit ignored (newest wins), pull by `seq`, realtime insert event, signed-out visitors get "permission denied", sign-up refused.
 - Vercel project `my-notes`: env vars for Production, Preview and Development; `vercel.json` gives page refresh on any path, cache and security headers. Only domain: `dbnotes-app.vercel.app`.
 
