@@ -52,7 +52,7 @@ watch(
 </script>
 
 <template>
-  <RouterView v-if="route.name === 'login'" />
+  <RouterView v-if="route.meta.public" />
   <div v-else class="flex h-full overflow-hidden">
     <!-- Sidebar: floating glass panel on larger screens -->
     <aside class="hidden w-[280px] shrink-0 p-2 pr-0 md:block">

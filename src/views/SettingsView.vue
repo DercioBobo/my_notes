@@ -9,6 +9,7 @@ import {
   CloudOff,
   Download,
   Keyboard,
+  KeyRound,
   LogIn,
   LogOut,
   Menu,
@@ -31,7 +32,8 @@ import { relativeTime } from '@/lib/time'
 import { resetSyncState } from '@/sync/core'
 import { syncEngine } from '@/sync/engine'
 import { supabaseConfigured } from '@/sync/supabase'
-import { useAuthStore } from '@/stores/auth'
+import { checkNewPassword, useAuthStore } from '@/stores/auth'
+import NewPasswordFields from '@/components/NewPasswordFields.vue'
 import { useDataStore } from '@/stores/data'
 import { useSettingsStore, type Theme } from '@/stores/settings'
 import { useSyncStore } from '@/stores/sync'
@@ -84,6 +86,44 @@ async function signOut() {
   localStorage.removeItem('my-notes:last-sync')
   sync.lastSyncedAt = null
   router.replace('/login')
+}
+
+// ------------------------------------------------------------ password
+const pwOpen = ref(false)
+const pwCurrent = ref('')
+const pwNew = ref('')
+const pwRepeat = ref('')
+const pwError = ref<string | null>(null)
+const pwBusy = ref(false)
+const pwInfo = ref<string | null>(null)
+
+function closePassword() {
+  pwOpen.value = false
+  pwCurrent.value = pwNew.value = pwRepeat.value = ''
+  pwError.value = pwInfo.value = null
+}
+
+async function sendResetLink() {
+  if (pwBusy.value) return
+  pwBusy.value = true
+  pwError.value = await auth.requestPasswordReset(auth.email)
+  pwBusy.value = false
+  if (!pwError.value) {
+    pwInfo.value = `A reset link was sent to ${auth.email}. Open it (in a browser) to choose a new password. It works once, for 1 hour.`
+  }
+}
+
+async function savePassword() {
+  if (pwBusy.value) return
+  pwError.value = checkNewPassword(pwNew.value, pwRepeat.value)
+  if (pwError.value) return
+  pwBusy.value = true
+  pwError.value = await auth.changePassword(pwCurrent.value, pwNew.value)
+  pwBusy.value = false
+  if (!pwError.value) {
+    closePassword()
+    ui.toast('Password changed. Use the new one on your other devices.')
+  }
 }
 
 // ------------------------------------------------------------ backup
@@ -280,6 +320,66 @@ async function toggleAutostart() {
             <button v-else type="button" class="btn-danger h-8 px-3 text-[14px]" @click="signOut">
               <LogOut :size="14" /> Sign out
             </button>
+          </div>
+          <div v-if="auth.session" class="mt-3 border-t border-line pt-3">
+            <div v-if="!pwOpen" class="row">
+              <span>
+                <span class="block text-[13px] text-muted">Password</span>
+                <span class="block font-medium tracking-widest">••••••••</span>
+              </span>
+              <button type="button" class="btn-plain h-8 px-3 text-[14px]" @click="pwOpen = true">
+                <KeyRound :size="14" /> Change password
+              </button>
+            </div>
+            <form v-else class="max-w-sm" @submit.prevent="savePassword">
+              <h3 class="mb-3 font-medium">Change password</h3>
+              <p
+                v-if="pwInfo"
+                class="mb-3 rounded-xl bg-accent-soft px-3 py-2 text-[13px] text-accent"
+                role="status"
+              >
+                {{ pwInfo }}
+              </p>
+              <label class="mb-1.5 block text-[13px] font-medium text-muted" for="current-password"
+                >Current password</label
+              >
+              <input
+                id="current-password"
+                v-model="pwCurrent"
+                type="password"
+                autocomplete="current-password"
+                required
+                class="field mb-4"
+                autofocus
+              />
+              <NewPasswordFields v-model:password="pwNew" v-model:repeat="pwRepeat" id-prefix="change" />
+              <p
+                v-if="pwError"
+                class="mt-3 rounded-xl bg-danger/10 px-3 py-2 text-[13px] text-danger"
+                role="alert"
+              >
+                {{ pwError }}
+              </p>
+              <div class="mt-4 flex gap-2">
+                <button type="submit" class="btn-primary h-9 px-4 text-[14px]" :disabled="pwBusy">
+                  {{ pwBusy ? 'Saving…' : 'Save new password' }}
+                </button>
+                <button type="button" class="btn-plain h-9 px-4 text-[14px]" @click="closePassword">
+                  Cancel
+                </button>
+              </div>
+              <p class="mt-3 text-[13px] text-muted">
+                Forgot your current password?
+                <button
+                  type="button"
+                  class="font-medium text-accent hover:underline"
+                  :disabled="pwBusy"
+                  @click="sendResetLink"
+                >
+                  Email me a reset link
+                </button>
+              </p>
+            </form>
           </div>
         </template>
         <template v-else>

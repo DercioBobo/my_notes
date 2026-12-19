@@ -1,6 +1,7 @@
 import { createRouter, createWebHashHistory, createWebHistory } from 'vue-router'
 import { isTauri } from '@/lib/platform'
 import { useAuthStore } from '@/stores/auth'
+import { recovery } from '@/lib/recovery'
 
 const router = createRouter({
   // The desktop app serves files from a custom protocol, so it uses hash URLs.
@@ -28,12 +29,26 @@ const router = createRouter({
       component: () => import('@/views/LoginView.vue'),
       meta: { public: true },
     },
+    {
+      // Opened from the link in the password reset email.
+      path: '/reset-password',
+      name: 'reset-password',
+      component: () => import('@/views/ResetPasswordView.vue'),
+      meta: { public: true },
+    },
     { path: '/:pathMatch(.*)*', redirect: '/list/inbox' },
   ],
 })
 
 // With Supabase keys set, the app needs one sign-in per device. Afterwards it works offline.
+// A password reset link that landed anywhere (e.g. the home page) opens the reset page once.
+let recoveryShown = false
+
 router.beforeEach(async (to) => {
+  if (recovery && !recoveryShown) {
+    recoveryShown = true
+    if (to.name !== 'reset-password') return { name: 'reset-password' }
+  }
   const auth = useAuthStore()
   await auth.init()
   if (!auth.canUseApp && !to.meta.public) return { name: 'login' }

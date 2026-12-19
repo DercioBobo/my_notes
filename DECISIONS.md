@@ -86,3 +86,11 @@ Choices made while building, where the brief left room. Each one picks the simpl
 - **Alerts are per device.** Each device remembers which reminders it has shown (item id + time), so a reminder alerts once on each device, and again if its time changes. Reminders missed by more than 12 hours (the app was closed) don't pop up; they are red in Scheduled.
 - **No push server (yet)**: the desktop app alerts while running (including in the tray); the web/iPhone app only while it is open. Real iPhone push is on the to-do list.
 - **The local database upgrade** (Dexie v2) marks existing items as tasks without marking them as changed, so the upgrade doesn't re-upload everything. On the server, the `kind` column defaults to `task`, so older app versions keep working.
+
+## Passwords
+
+- **Change password** asks for the current password and checks it with a real sign-in before changing, so an unlocked device left open can't change it silently.
+- **Reset by link, not code**: the Supabase free plan's built-in email can't be edited, and its default reset email has only a link. The link opens the web app (`/reset-password`), even when you asked from the desktop or iPhone app; you then sign in there with the new password. With a custom SMTP sender, the email could also show a code to type in any app.
+- **The reset link is read once at start-up** (`src/lib/recovery.ts`) and removed from the address bar. The tokens are only used when you press "Set new password", so reloading the page doesn't waste the link.
+- **One account per device**: a reset link (or request) for an email other than the one this device is signed in with is refused, so two accounts' notes never mix.
+- **Minimum 8 characters**, in the app and in Supabase.

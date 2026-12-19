@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
 import type { Session } from '@supabase/supabase-js'
 import { supabase, supabaseConfigured } from '@/sync/supabase'
+import { resetRedirectUrl } from '@/lib/recovery'
 
 const ACCOUNT_KEY = 'my-notes:account'
 
@@ -78,6 +79,68 @@ export const useAuthStore = defineStore('auth', () => {
     return null
   }
 
+  // ---------------------------------------------------------------- passwords
+
+  /** A remembered account on this device that is not `emailAddress`: resetting would mix data. */
+  function otherAccount(emailAddress: string): string | null {
+    const mine = account.value?.email
+    return mine && mine.toLowerCase() !== emailAddress.trim().toLowerCase() ? mine : null
+  }
+
+  /**
+   * Emails a reset link. Says nothing about whether the email has an account.
+   * The link opens the web app's reset page (the desktop app and installed iPhone app can't
+   * receive links, so the page opens in the browser).
+   */
+  async function requestPasswordReset(emailAddress: string): Promise<string | null> {
+    if (!supabase) return 'Sync is not configured.'
+    const other = otherAccount(emailAddress)
+    if (other) return `This device is signed in as ${other}. Sign out first to use another account.`
+    const { error } = await supabase.auth.resetPasswordForEmail(emailAddress.trim(), {
+      redirectTo: resetRedirectUrl(),
+    })
+    return error ? friendlyError(error.message) : null
+  }
+
+  /**
+   * Sets a new password with the tokens from the reset link. Using them signs this device in,
+   * so the new password can be saved straight away.
+   */
+  async function resetPassword(
+    tokens: { accessToken: string; refreshToken: string },
+    newPassword: string,
+  ): Promise<string | null> {
+    if (!supabase) return 'Sync is not configured.'
+    // Check whose link it is before switching sessions, so another account's data never mixes in.
+    const other = otherAccount(emailInToken(tokens.accessToken) ?? '')
+    if (other) return `This link is for another account. This device is signed in as ${other}.`
+    const { data, error } = await supabase.auth.setSession({
+      access_token: tokens.accessToken,
+      refresh_token: tokens.refreshToken,
+    })
+    if (error || !data.session) {
+      return friendlyError(error?.message ?? 'Token has expired or is invalid')
+    }
+    remember(data.session)
+    const { error: updateError } = await supabase.auth.updateUser({ password: newPassword })
+    return updateError ? friendlyError(updateError.message) : null
+  }
+
+  /** Changes the password of the signed-in account after checking the current one. */
+  async function changePassword(current: string, next: string): Promise<string | null> {
+    if (!supabase) return 'Sync is not configured.'
+    if (!session.value) return 'Sign in first (or check your connection).'
+    const check = await supabase.auth.signInWithPassword({ email: email.value, password: current })
+    if (check.error) {
+      return /invalid login credentials/i.test(check.error.message)
+        ? 'Your current password is wrong.'
+        : friendlyError(check.error.message)
+    }
+    remember(check.data.session)
+    const { error } = await supabase.auth.updateUser({ password: next })
+    return error ? friendlyError(error.message) : null
+  }
+
   async function signOut(): Promise<void> {
     if (supabase) {
       try {
@@ -91,5 +154,56 @@ export const useAuthStore = defineStore('auth', () => {
     localStorage.removeItem(ACCOUNT_KEY)
   }
 
-  return { session, account, ready, canUseApp, userId, email, init, signIn, signOut }
+  return {
+    session,
+    account,
+    ready,
+    canUseApp,
+    userId,
+    email,
+    init,
+    signIn,
+    signOut,
+    requestPasswordReset,
+    resetPassword,
+    changePassword,
+  }
 })
+
+/** The email inside a Supabase access token (a JWT), read without any network call. */
+function emailInToken(jwt: string): string | null {
+  try {
+    const part = jwt.split('.')[1] ?? ''
+    const payload = JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/'))) as { email?: string }
+    return payload.email ?? null
+  } catch {
+    return null
+  }
+}
+
+/** Supabase error messages in plain words. */
+export function friendlyError(message: string): string {
+  if (/fetch|network|failed to fetch/i.test(message)) return 'No connection. Check your internet.'
+  if (/rate limit|security purposes|too many/i.test(message)) {
+    return 'Too many emails were sent. Wait a few minutes and try again.'
+  }
+  if (/expired|otp|token/i.test(message)) {
+    return 'This reset link has expired or was already used. Ask for a new one.'
+  }
+  if (/should be different|same.?password/i.test(message)) {
+    return 'The new password must be different from the old one.'
+  }
+  if (/password/i.test(message) && /least|short|weak|characters/i.test(message)) {
+    return `The password is too weak: ${message}`
+  }
+  return message
+}
+
+export const PASSWORD_MIN = 8
+
+/** Checks a new password and its repeat. Returns a message, or null when it is fine. */
+export function checkNewPassword(password: string, repeat: string): string | null {
+  if (password.length < PASSWORD_MIN) return `Use at least ${PASSWORD_MIN} characters.`
+  if (password !== repeat) return 'The two passwords are not the same.'
+  return null
+}

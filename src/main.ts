@@ -1,3 +1,5 @@
+// Reads a password reset link's result from the URL before anything else changes the URL.
+import './lib/recovery'
 import './assets/main.css'
 
 import { createApp } from 'vue'

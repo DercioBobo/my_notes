@@ -91,7 +91,13 @@ Now nobody can create an account on your project, not even with your public key.
 2. Enter your email and a strong password.
 3. Tick **Auto Confirm User** (if shown) and click **Create user**.
 
-This email and password are what you type in the app. There's no sign-up and no password reset in the app. To change the password later, do it here.
+This email and password are what you type in the app. There's no sign-up.
+
+**Passwords** (at least 8 characters):
+- **Change it**: Settings → Sync → **Change password** (type the current one, then the new one twice).
+- **Forgot it**: on the sign-in screen, **Forgot password?** → **Email me a reset link**. The link opens the web app's "Choose a new password" page; after saving you are signed in there. In the Windows app or the iPhone home-screen app, then sign in with the new password. The link works once, for 1 hour.
+- Supabase emails you when the password changes. Its free built-in email allows only about 2 emails an hour and the wording can't be edited; adding your own email sender (**Authentication → Emails → SMTP**, e.g. Resend or a Gmail app password) lifts both limits.
+- The reset link may only send people back to addresses listed in **Authentication → URL Configuration → Redirect URLs** (set to `https://dbnotes-app.vercel.app/**` and `http://localhost:1420/**`). If you move the site, add the new address there.
 
 ### 2.5 Copy the two public values
 
