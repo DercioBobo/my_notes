@@ -109,6 +109,8 @@ export async function captureItem(
   input: string,
   defaultListId: string = INBOX_ID,
   defaultKind: ItemKind = 'task',
+  /** Chosen with the capture bar's Task / Note chip: beats everything else. */
+  forcedKind: ItemKind | null = null,
 ): Promise<CaptureResult | null> {
   const parsed = parseCapture(input)
   if (!parsed.title && !parsed.bodyText) return null
@@ -140,7 +142,7 @@ export async function captureItem(
     const item: ItemRecord = {
       id: newId(),
       listId,
-      kind: parsed.kind ?? defaultKind,
+      kind: forcedKind ?? parsed.kind ?? defaultKind,
       title: parsed.title || 'Untitled',
       body: parsed.bodyText ? docFromText(parsed.bodyText) : null,
       bodyText: parsed.bodyText ?? '',

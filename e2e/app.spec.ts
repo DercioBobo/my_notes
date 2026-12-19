@@ -136,12 +136,23 @@ test('notes have no checkbox, and @time sets a reminder shown in Scheduled', asy
 
   // "- " makes a task even while the switch says note; @time shows a preview before saving.
   await capture.fill('- Pay rent @tomorrow 9am')
-  await expect(page.locator('[data-capture-when]')).toContainText('Tomorrow')
+  await expect(page.locator('[data-capture-when]:visible')).toContainText('Tomorrow')
   await capture.press('Enter')
   const task = inbox.getByRole('listitem').filter({ hasText: 'Pay rent' })
   await expect(task.getByRole('checkbox', { name: 'Mark Pay rent as done' })).toBeVisible()
   await expect(task).toContainText('Tomorrow')
   await expect(task).not.toContainText('@')
+
+  // While typing, the Task / Note chip chooses for this item only.
+  await capture.fill('Quick thought')
+  const chip = page.locator('[data-capture-type]:visible')
+  await chip.getByRole('radio', { name: 'Task' }).click()
+  await expect(chip.getByRole('radio', { name: 'Task' })).toHaveAttribute('aria-checked', 'true')
+  await capture.press('Enter')
+  await expect(
+    inbox.getByRole('listitem').filter({ hasText: 'Quick thought' }).getByRole('checkbox'),
+  ).toBeVisible()
+  await expect(capture).toHaveAccessibleName(/^New note in /) // the default stays "note"
 
   // The note can become a task from the editor.
   await note.click()

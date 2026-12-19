@@ -136,6 +136,9 @@ describe('capture: task or note, with a reminder', () => {
     expect(task?.item.title).toBe('Gift for mum')
     const def = await repo.captureItem('Plain')
     expect(def?.item.kind).toBe('task')
+    // The chip beats the text and the switch.
+    const chip = await repo.captureItem('- Chosen with the chip', undefined, 'task', 'note')
+    expect(chip?.item.kind).toBe('note')
   })
 
   it('notes cannot be ticked off; changing a done task to a note un-ticks it', async () => {

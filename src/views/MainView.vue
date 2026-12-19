@@ -185,7 +185,7 @@ const empty = computed(() => {
       ? {
           icon: Inbox,
           title: 'Your inbox is clear',
-          text: 'Type above and press Enter. Add #list to file it, ! to pin it, or // to add a note.',
+          text: 'Type above and press Enter. Add #list to file it, ! to pin it, @tomorrow 9am for a reminder, or // to add a note.',
         }
       : { icon: List, title: `Nothing in ${title.value} yet`, text: 'Type above to add the first item.' }
   }

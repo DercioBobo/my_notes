@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { Bell, CircleCheck, CornerDownLeft, Inbox, Plus, StickyNote } from '@lucide/vue'
+import { CircleCheck, CornerDownLeft, Inbox, Plus, StickyNote } from '@lucide/vue'
+import CaptureChips from './CaptureChips.vue'
 import { captureItem, type CaptureResult } from '@/db/repo'
 import { INBOX_ID, type ItemKind } from '@/db/types'
 import { parseCapture, tagAtCaret } from '@/lib/parseCapture'
@@ -39,15 +40,27 @@ const targetName = computed(() =>
 
 // ------------------------------------------------------------ task / note, reminder preview
 const parsed = computed(() => (text.value.trim() ? parseCapture(text.value) : null))
-/** What Enter will save: the text can choose ("- " task, " // " note), else the switch. */
+/** The default for new items: the switch on the left (or the view's own kind). */
 const baseKind = computed<ItemKind>(() => props.forceKind ?? settings.captureKind)
-const kind = computed(() => parsed.value?.kind ?? baseKind.value)
+/** Chosen with the chip (or Alt+N) for the item being typed only. Reset after saving. */
+const entryKind = ref<ItemKind | null>(null)
+/** What Enter will save: the chip, else the text ("- " task, " // " note), else the default. */
+const kind = computed(() => entryKind.value ?? parsed.value?.kind ?? baseKind.value)
+watch(text, (t) => {
+  if (!t) entryKind.value = null
+})
+
+function setEntryKind(k: ItemKind) {
+  entryKind.value = k
+  focus()
+}
 const placeholder = computed(() => `New ${baseKind.value} in ${targetName.value}`)
 const whenLabel = computed(() =>
   parsed.value?.remindAt != null ? formatWhen(parsed.value.remindAt) : null,
 )
 
 function toggleKind() {
+  entryKind.value = null
   if (props.forceKind) return
   settings.captureKind = settings.captureKind === 'task' ? 'note' : 'task'
   focus()
@@ -126,7 +139,9 @@ async function save() {
   text.value = ''
   caret.value = 0
   try {
-    const result = await captureItem(value, props.defaultListId, baseKind.value)
+    const chosen = entryKind.value
+    entryKind.value = null
+    const result = await captureItem(value, props.defaultListId, baseKind.value, chosen)
     if (!result) {
       text.value = value
       return
@@ -141,6 +156,13 @@ async function save() {
 
 function onKeydown(e: KeyboardEvent) {
   if (e.isComposing) return
+  // Alt+N: switch the item being typed between task and note (the default when empty).
+  if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyN') {
+    e.preventDefault()
+    if (text.value.trim()) setEntryKind(kind.value === 'task' ? 'note' : 'task')
+    else toggleKind()
+    return
+  }
   if (showSuggestions.value) {
     if (e.key === 'ArrowDown') {
       e.preventDefault()
@@ -237,16 +259,16 @@ defineExpose({ focus })
         @focus="focused = true"
         @blur="focused = false"
       />
-      <span
-        v-if="whenLabel"
-        class="flex shrink-0 items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-[12px] font-medium whitespace-nowrap text-accent"
-        data-capture-when
-      >
-        <Bell :size="12" aria-hidden="true" />{{ whenLabel }}
-      </span>
+      <CaptureChips
+        v-if="text.trim()"
+        class="hidden sm:flex"
+        :kind="kind"
+        :when-label="whenLabel"
+        @set-kind="setEntryKind"
+      />
       <span
         v-if="text"
-        class="hidden items-center gap-1 text-[12px] text-faint sm:flex"
+        class="hidden items-center gap-1 text-[12px] text-faint lg:flex"
         aria-hidden="true"
       >
         <CornerDownLeft :size="13" /> to save
@@ -258,6 +280,14 @@ defineExpose({ focus })
         >#list · ! pin · @time · // note</span
       >
     </form>
+    <!-- Phones: the chips get their own row, so the text keeps the full width. -->
+    <CaptureChips
+      v-if="text.trim()"
+      class="mt-1.5 px-1 sm:hidden"
+      :kind="kind"
+      :when-label="whenLabel"
+      @set-kind="setEntryKind"
+    />
 
     <Transition name="pop">
       <ul

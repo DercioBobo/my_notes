@@ -7,7 +7,7 @@ A personal, fast inbox that combines notes and reminders. Open it, type `Dune 3 
 - **Local-first**: everything is saved on the device first. Sync with Supabase runs in the background. The most recent edit wins.
 - **Local-only mode**: without Supabase keys the app works fully, with no account.
 
-Each item is a **task** (with a checkbox) or a **note** (no checkbox, for jotting things down). The switch at the left of the capture bar chooses which one Enter makes; press **T** on an item to change it later.
+Each item is a **task** (with a checkbox) or a **note** (no checkbox, for jotting things down). The icon at the left of the capture bar sets the default; while typing, the **Task | Note** chip (or **Alt+N**) changes it for that one item. Press **T** on an item to change it later.
 
 Quick capture syntax:
 

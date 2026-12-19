@@ -48,6 +48,7 @@ const groups: { title: string; rows: [string[], string][] }[] = [
       [['!'], 'Pin (at the end)'],
       [['//'], 'Text after it is the note body (makes a note)'],
       [['-'], 'At the start: make a task'],
+      [['Alt', 'N'], 'Switch the item you are typing: task ↔ note'],
       [['@tomorrow 9am'], 'Reminder (also @fri, @20/12 18:00, @in 2h)'],
       [['Tab'], 'Complete a list name'],
       [['↓'], 'Go to the list below'],
