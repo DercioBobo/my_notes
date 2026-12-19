@@ -16,7 +16,7 @@ Quick capture syntax: `#list` files it (and creates the list), `!` at the end pi
 1. [Run it on this PC](#1-run-it-on-this-pc)
 2. [Set up Supabase (sync between devices)](#2-set-up-supabase-sync-between-devices)
 3. [Add your keys](#3-add-your-keys)
-4. [Put the web version on a cPanel subdomain](#4-put-the-web-version-on-a-cpanel-subdomain)
+4. [Put the web version online (Vercel, or cPanel)](#4-put-the-web-version-online-vercel-or-cpanel)
 5. [Install it on your iPhone](#5-install-it-on-your-iphone)
 6. [Build the Windows .exe](#6-build-the-windows-exe)
 7. [Back up your data](#7-back-up-your-data)
@@ -125,9 +125,25 @@ Items you created in local-only mode are uploaded to your account on the first s
 
 ---
 
-## 4. Put the web version on a cPanel subdomain
+## 4. Put the web version online (Vercel, or cPanel)
 
-### 4.1 Build
+The live version is on **Vercel**: <https://dbnotes-app.vercel.app>
+
+### On Vercel (current)
+
+The Vercel project is `my-notes`. Its only address is `dbnotes-app.vercel.app`. The two Supabase values from section 3 (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`) are already saved in the project's **Settings → Environment Variables**. `vercel.json` handles page refresh on any path, caching and security headers (the same job `.htaccess` does on cPanel).
+
+To publish a new version from this folder:
+
+```powershell
+npx vercel deploy --prod
+```
+
+It builds on Vercel and updates <https://dbnotes-app.vercel.app> when ready. The first time on a new PC, run `npx vercel login` and `npx vercel link --project my-notes` first. If you change the Supabase values, change them in Vercel too and deploy again.
+
+### Alternative: a cPanel subdomain
+
+#### 4.1 Build
 
 ```powershell
 npm run build
@@ -135,20 +151,20 @@ npm run build
 
 This makes a `dist` folder with everything the website needs, including a hidden **`.htaccess`** file.
 
-### 4.2 Create the subdomain and HTTPS
+#### 4.2 Create the subdomain and HTTPS
 
 1. In cPanel, open **Domains** (or **Subdomains**) → **Create a New Domain**, for example `notes.yourdomain.com`. Note its **document root**, for example `public_html/notes`.
 2. Open **SSL/TLS Status**, tick the new subdomain and click **Run AutoSSL**. Wait until it has a valid certificate.
    HTTPS is **required**: iPhone install, offline mode and secure sign-in only work over `https://`.
 
-### 4.3 Upload
+#### 4.3 Upload
 
 1. On your PC, open the `dist` folder, select **everything inside it** (not the folder itself) and make a zip, for example `site.zip`. The `.htaccess` file must be included: in Explorer turn on *View → Show → Hidden items*.
 2. In cPanel **File Manager**, open the subdomain's document root. Click **Settings** (top right) and tick **Show Hidden Files**.
 3. Delete the old files there (if any), then **Upload** `site.zip`, right-click it → **Extract**, and delete the zip.
 4. You should now see `index.html`, `sw.js`, `manifest.webmanifest`, the `assets` folder **and** `.htaccess` in that folder.
 
-### 4.4 What the `.htaccess` does
+#### 4.4 What the `.htaccess` does
 
 - **Page refresh works**: any address such as `/list/inbox` is answered with `index.html`, so refreshing or opening a link never gives a 404.
 - **HTTPS**: `http://` is redirected to `https://`.
@@ -156,7 +172,7 @@ This makes a `dist` folder with everything the website needs, including a hidden
 
 If refresh still gives a 404, ask your host to enable **mod_rewrite**.
 
-### 4.5 Updating later
+#### 4.5 Updating later
 
 Build again and replace the files in the same way. Open apps show a **"A new version is ready – Reload"** message.
 
@@ -164,7 +180,7 @@ Build again and replace the files in the same way. Open apps show a **"A new ver
 
 ## 5. Install it on your iPhone
 
-1. Open **Safari** and go to `https://notes.yourdomain.com`.
+1. Open **Safari** and go to <https://dbnotes-app.vercel.app> (or your cPanel address).
 2. Sign in once (if you set up Supabase).
 3. Tap the **Share** button → **Add to Home Screen** → **Add**.
 4. Open My Notes from the home screen icon. It opens full-screen, like an app, and **works offline** after the first visit.

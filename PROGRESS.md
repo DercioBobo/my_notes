@@ -25,7 +25,13 @@ Each phase ends with: lint, type check, unit tests, build, and a git commit.
 - **Final state of the checks**: lint 0 problems · type check OK · **43 unit tests** · **6 end-to-end tests** (desktop + phone size) · production build OK · Windows installer built.
 - **The final test** (`e2e/app.spec.ts`, local-only mode): capture `Test #movies` → it appears in **Movies** → tick it off (moves to the collapsed Completed section) → **Ctrl+K** search finds it (shown in Movies) → it opens still ticked off. It passes on desktop and phone sizes.
 - **Try it**: `npm run dev` → <http://localhost:1420>, or install `src-tauri\target\release\bundle\nsis\My Notes_1.0.0_x64-setup.exe`.
-- **Your next step**: README → section 2 (Supabase), then "First sync check".
+- **Live**: <https://dbnotes-app.vercel.app> (Vercel project `my-notes`, synced with the Supabase project "my notes"). Publish updates with `npx vercel deploy --prod`.
+
+## Supabase and Vercel setup (2026-12-19)
+
+- Supabase project "my notes" (`jnbmgbyurbhbanrxwuas`, London): `supabase/schema.sql` applied, sign-ups off, one confirmed user. Its Site URL (Authentication → URL Configuration) should be `https://dbnotes-app.vercel.app`; the app doesn't send emails, so it isn't used yet. The app uses the publishable key.
+- Checked against the real project: sign-in, write and read back, older edit ignored (newest wins), pull by `seq`, realtime insert event, signed-out visitors get "permission denied", sign-up refused.
+- Vercel project `my-notes`: env vars for Production, Preview and Development; `vercel.json` gives page refresh on any path, cache and security headers. Only domain: `dbnotes-app.vercel.app`.
 
 ## Log
 
@@ -46,7 +52,7 @@ Each phase ends with: lint, type check, unit tests, build, and a git commit.
 
 ## Known problems / not verified
 
-1. **Supabase sync has not run against a real project.** The SQL (`supabase/schema.sql`) and the client code follow the current docs, and the sync logic is unit-tested against a simulated server with the same rules. A mistake would show up as a red message in Settings → Sync. Local data is never lost by a sync error.
+1. ~~Supabase sync has not run against a real project.~~ Now checked against the real project (see "Supabase and Vercel setup"). Still worth a look: two real devices syncing through the app itself.
 2. **Desktop extras not clicked through by hand**: tray menu, Ctrl+Shift+Space window, "Start with Windows". The code compiles against the exact plugin versions and the app launches. Try these first when you wake up.
 3. **Same list created on two devices while both are offline** (e.g. `#movies` on the phone and on the PC) gives two "Movies" lists after sync. Fix: rename one or delete it (its items move to the Inbox, then move them).
 4. **Conflicts are per item, not per field**: if two devices edit the *same* item while offline, the whole newer version wins (as the brief asked), and the other edit is lost.
