@@ -7,6 +7,7 @@ function item(partial: Partial<ItemRecord>): ItemRecord {
   return {
     id: Math.random().toString(36),
     listId: 'inbox',
+    kind: 'task',
     title: '',
     body: null,
     bodyText: '',

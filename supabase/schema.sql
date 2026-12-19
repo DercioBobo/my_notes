@@ -26,6 +26,7 @@ create table if not exists public.items (
   user_id      uuid not null default auth.uid() references auth.users (id) on delete cascade,
   id           text not null,
   list_id      text not null default 'inbox',
+  kind         text not null default 'task', -- 'task' (can be ticked off) or 'note'
   title        text not null default '',
   body         jsonb,                      -- rich text (TipTap JSON)
   body_text    text not null default '',   -- plain text copy for search
@@ -33,7 +34,7 @@ create table if not exists public.items (
   completed_at bigint,
   pinned       boolean not null default false,
   sort_order   double precision not null default 0,
-  remind_at    bigint,                     -- reserved for version 2 (reminders)
+  remind_at    bigint,                     -- reminder time (ms), or null
   created_at   bigint not null,
   updated_at   bigint not null,
   deleted_at   bigint,                     -- in the Trash since
@@ -41,6 +42,9 @@ create table if not exists public.items (
   seq          bigint not null default nextval('public.my_notes_seq'),
   primary key (user_id, id)
 );
+
+-- Added after the first version: projects created earlier get the column here.
+alter table public.items add column if not exists kind text not null default 'task';
 
 create index if not exists lists_user_seq_idx on public.lists (user_id, seq);
 create index if not exists items_user_seq_idx on public.items (user_id, seq);

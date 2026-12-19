@@ -7,7 +7,19 @@ A personal, fast inbox that combines notes and reminders. Open it, type `Dune 3 
 - **Local-first**: everything is saved on the device first. Sync with Supabase runs in the background. The most recent edit wins.
 - **Local-only mode**: without Supabase keys the app works fully, with no account.
 
-Quick capture syntax: `#list` files it (and creates the list), `!` at the end pins it, and text after ` // ` becomes the note. Press `?` in the app for all keyboard shortcuts.
+Each item is a **task** (with a checkbox) or a **note** (no checkbox, for jotting things down). The switch at the left of the capture bar chooses which one Enter makes; press **T** on an item to change it later.
+
+Quick capture syntax:
+
+| Type | Does |
+|------|------|
+| `#list` | Files it in that list (and creates the list) |
+| `!` at the end | Pins it |
+| ` // ` | Text after it becomes the note body, and makes it a **note** |
+| `- ` at the start | Makes it a **task**, whatever the switch says (`- Call bank // ask about fees`) |
+| `@…` | Sets a **reminder**: `@tomorrow 9am`, `@fri`, `@fri 14:00`, `@20/12 18:00`, `@in 2h`, `@tonight`. A chip shows the time before you press Enter. |
+
+Reminders also have a picker in the editor ("Remind me") and in the item menu (**R**). The **Scheduled** view lists them by time; overdue ones are red. They pop up as a Windows notification from the desktop app (also from the tray), and as a browser notification while the web app is open (allow it once in Settings → Reminders). Press `?` in the app for all keyboard shortcuts.
 
 ---
 

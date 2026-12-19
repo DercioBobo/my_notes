@@ -14,6 +14,18 @@ export class NotesDB extends Dexie {
       items: 'id, listId, dirty, updatedAt, deletedAt',
       meta: 'key',
     })
+    // v2: items are tasks or notes. Everything saved before was a task.
+    // Only the local copy changes (no `dirty`), so the upgrade does not re-upload every item.
+    this.version(2)
+      .stores({})
+      .upgrade((tx) =>
+        tx
+          .table('items')
+          .toCollection()
+          .modify((item: { kind?: string }) => {
+            if (item.kind !== 'note') item.kind = 'task'
+          }),
+      )
   }
 }
 

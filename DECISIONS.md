@@ -10,11 +10,11 @@ Choices made while building, where the brief left room. Each one picks the simpl
 
 ## Data
 
-- **Everything is an item.** Every item can be ticked off. A "note" is simply an item with a body; there is no separate type. This keeps one code path for lists, search and sync.
+- **Everything is an item**, of one of two kinds: a **task** (can be ticked off) or a **note** (no checkbox). Both live in the same lists, search and sync; `kind` is just a field. Changing a ticked-off task into a note un-ticks it. A note never appears in Completed.
 - **Inbox is built in.** It has the fixed id `inbox` on every device and is not stored as a row, so two devices can never create two Inboxes. It cannot be renamed, recoloured or deleted.
 - **Timestamps are numbers** (milliseconds since 1970), stored as `bigint` in Postgres. Comparing numbers for "most recent edit wins" is simpler and safer than comparing date strings in different formats.
 - **`updatedAt` always moves forward** on a local edit (`max(now, previous + 1)`), so a local edit always beats the version it was based on, even if the clock moved back.
-- **Reminder date for v2**: every item already has a `remindAt` column (always `null` for now). Adding reminders later needs no change to the structure.
+- **Reminders** use the `remindAt` column (milliseconds). Tasks and notes can both have one. A ticked-off task's reminder no longer counts (not in Scheduled, no alert).
 - **Order**: items have a numeric `sortOrder`. New items get `-createdAt`, so the newest is on top without reading other rows. Dragging sets the value halfway between the two neighbours, so a move writes only one row (good for sync).
 - **Pinned items** are shown at the top of their list.
 - **Deleting a list** soft-deletes it (tombstone, so the deletion syncs) and moves all its items, including trashed ones, to the Inbox. Items that point to a list that no longer exists (for example, added on another device while offline) are shown in the Inbox.
@@ -77,3 +77,12 @@ Choices made while building, where the brief left room. Each one picks the simpl
 - With no `#tag`, the item goes to the list you are looking at, or to the Inbox when you are in All / Pinned / Completed / Trash.
 - If only a tag is typed (`#movies`), nothing is saved.
 - In the `#` suggestions, **Tab** completes the highlighted entry. **Enter** completes only when you have partly typed the name of an *existing* list (`#mo` → `#Movies`). If the tag already matches a list exactly, or would create a new list (`Dune 3 #movies` when Movies doesn't exist yet), Enter saves right away. To create a new list whose name starts like an existing one, arrow down to "Create list …" or press Space before Enter.
+
+## Notes and reminders
+
+- **Task or note when capturing**: the switch in the capture bar (remembered per device) decides, unless the text says otherwise: `- ` at the start makes a task, a ` // ` body makes a note. The Notes view always makes notes.
+- **`@` for times**, so ordinary words like "tomorrow" in a title are never misread. Only an `@` at the start or after a space counts (`me@example.com` is ignored), and an `@word` that is not a time stays in the text (`ask @john`). Dates are day/month (`20/12`). Defaults: a day without a time is 9:00 (`@tonight` 20:00); a time alone is the next time it comes round; a weekday is the next one; `@today` after 9:00 is the next full hour.
+- **Times are shown in the device's own format** (12 or 24 hours, from the system language).
+- **Alerts are per device.** Each device remembers which reminders it has shown (item id + time), so a reminder alerts once on each device, and again if its time changes. Reminders missed by more than 12 hours (the app was closed) don't pop up; they are red in Scheduled.
+- **No push server (yet)**: the desktop app alerts while running (including in the tray); the web/iPhone app only while it is open. Real iPhone push is on the to-do list.
+- **The local database upgrade** (Dexie v2) marks existing items as tasks without marking them as changed, so the upgrade doesn't re-upload everything. On the server, the `kind` column defaults to `task`, so older app versions keep working.

@@ -20,6 +20,8 @@ export const useUiStore = defineStore('ui', () => {
   const toasts = ref<Toast[]>([])
   /** Number of open dialogs (shortcuts are paused while one is open). */
   const openModals = ref(0)
+  /** Item whose reminder picker should open in the editor (from the "Custom…" menu entry). */
+  const reminderPickerFor = ref<string | null>(null)
   let nextToast = 1
 
   function focusCapture() {
@@ -44,6 +46,7 @@ export const useUiStore = defineStore('ui', () => {
     captureFocusTick,
     toasts,
     openModals,
+    reminderPickerFor,
     focusCapture,
     toast,
     dismiss,

@@ -6,7 +6,7 @@
  */
 import type { JSONContent } from '@tiptap/vue-3'
 import { db } from './db'
-import { INBOX_ID, type ItemRecord, type ListColor, type ListRecord } from './types'
+import { INBOX_ID, type ItemKind, type ItemRecord, type ListColor, type ListRecord } from './types'
 import { newId } from '@/lib/id'
 import { parseCapture } from '@/lib/parseCapture'
 import { docFromText, normalizeName, tagToListName } from '@/lib/text'
@@ -102,11 +102,13 @@ export interface CaptureResult {
 
 /**
  * Saves a quick-capture line. Returns null when there is nothing to save.
- * `defaultListId` is used when the text has no #tag.
+ * `defaultListId` is used when the text has no #tag, and `defaultKind` when the text
+ * does not choose task or note itself.
  */
 export async function captureItem(
   input: string,
   defaultListId: string = INBOX_ID,
+  defaultKind: ItemKind = 'task',
 ): Promise<CaptureResult | null> {
   const parsed = parseCapture(input)
   if (!parsed.title && !parsed.bodyText) return null
@@ -138,6 +140,7 @@ export async function captureItem(
     const item: ItemRecord = {
       id: newId(),
       listId,
+      kind: parsed.kind ?? defaultKind,
       title: parsed.title || 'Untitled',
       body: parsed.bodyText ? docFromText(parsed.bodyText) : null,
       bodyText: parsed.bodyText ?? '',
@@ -146,7 +149,7 @@ export async function captureItem(
       pinned: parsed.pinned,
       // Newest first: a smaller sortOrder is shown higher.
       sortOrder: -now,
-      remindAt: null,
+      remindAt: parsed.remindAt,
       createdAt: now,
       updatedAt: now,
       deletedAt: null,
@@ -161,7 +164,15 @@ export async function captureItem(
 export type ItemPatch = Partial<
   Pick<
     ItemRecord,
-    'title' | 'body' | 'bodyText' | 'listId' | 'pinned' | 'sortOrder' | 'completed' | 'remindAt'
+    | 'title'
+    | 'body'
+    | 'bodyText'
+    | 'listId'
+    | 'pinned'
+    | 'sortOrder'
+    | 'completed'
+    | 'remindAt'
+    | 'kind'
   >
 >
 
@@ -170,8 +181,10 @@ export async function updateItem(id: string, patch: ItemPatch): Promise<void> {
     const item = await db.items.get(id)
     if (!item || item.purged) return
     const next: ItemRecord = { ...item, ...patch, updatedAt: nextStamp(item), dirty: 1 }
-    if (patch.completed !== undefined && patch.completed !== item.completed) {
-      next.completedAt = patch.completed ? Date.now() : null
+    // A note cannot be ticked off.
+    if (next.kind === 'note') next.completed = false
+    if (next.completed !== item.completed) {
+      next.completedAt = next.completed ? Date.now() : null
     }
     await db.items.put(next)
   })
@@ -183,7 +196,16 @@ export async function setBody(id: string, body: JSONContent | null, bodyText: st
 
 export async function toggleComplete(id: string): Promise<void> {
   const item = await db.items.get(id)
-  if (item) await updateItem(id, { completed: !item.completed })
+  if (item && item.kind === 'task') await updateItem(id, { completed: !item.completed })
+}
+
+/** Turns a task into a note or back. A ticked-off task that becomes a note is no longer ticked. */
+export async function setKind(id: string, kind: ItemKind): Promise<void> {
+  await updateItem(id, { kind })
+}
+
+export async function setReminder(id: string, remindAt: number | null): Promise<void> {
+  await updateItem(id, { remindAt })
 }
 
 export async function togglePin(id: string): Promise<void> {

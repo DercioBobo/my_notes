@@ -6,10 +6,15 @@ import { INBOX_ID, type ItemRecord, type ListRecord, type Scope, type ViewId } f
 
 export const VIEW_TITLES: Record<ViewId, string> = {
   all: 'All',
+  scheduled: 'Scheduled',
   pinned: 'Pinned',
+  notes: 'Notes',
   completed: 'Completed',
   trash: 'Trash',
 }
+
+/** Has a reminder that still matters (not ticked off, not in the Trash). */
+export const isScheduled = (i: ItemRecord) => i.remindAt !== null && !i.completed && !i.deletedAt
 
 const byOrder = (a: ItemRecord, b: ItemRecord) =>
   Number(b.pinned) - Number(a.pinned) || a.sortOrder - b.sortOrder || b.createdAt - a.createdAt
@@ -76,6 +81,8 @@ export const useDataStore = defineStore('data', () => {
     const perList = new Map<string, number>()
     let all = 0
     let pinned = 0
+    let scheduled = 0
+    let notes = 0
     let completed = 0
     let trash = 0
     for (const item of items.value) {
@@ -89,10 +96,12 @@ export const useDataStore = defineStore('data', () => {
       }
       all++
       if (item.pinned) pinned++
+      if (isScheduled(item)) scheduled++
+      if (item.kind === 'note') notes++
       const id = effectiveListId(item)
       perList.set(id, (perList.get(id) ?? 0) + 1)
     }
-    return { perList, all, pinned, completed, trash }
+    return { perList, all, scheduled, pinned, notes, completed, trash }
   })
 
   /** Items for a list or view: `open` is the main list, `completed` the collapsed section. */
@@ -105,8 +114,17 @@ export const useDataStore = defineStore('data', () => {
     switch (scope.id) {
       case 'all':
         return split(live)
+      case 'scheduled':
+        return {
+          open: live
+            .filter(isScheduled)
+            .sort((a, b) => (a.remindAt as number) - (b.remindAt as number)),
+          completed: [],
+        }
       case 'pinned':
         return split(live.filter((i) => i.pinned))
+      case 'notes':
+        return split(live.filter((i) => i.kind === 'note'))
       case 'completed':
         return {
           open: live

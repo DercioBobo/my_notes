@@ -14,6 +14,7 @@ import { purgeExpiredTrash } from '@/db/repo'
 import { syncEngine } from '@/sync/engine'
 import { supabaseConfigured } from '@/sync/supabase'
 import { useGlobalShortcuts } from '@/composables/useGlobalShortcuts'
+import { useReminders } from '@/composables/useReminders'
 
 const data = useDataStore()
 const ui = useUiStore()
@@ -21,6 +22,7 @@ const auth = useAuthStore()
 const sync = useSyncStore()
 const route = useRoute()
 useGlobalShortcuts()
+useReminders()
 
 sync.enabled = supabaseConfigured
 

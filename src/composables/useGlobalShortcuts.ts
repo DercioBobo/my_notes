@@ -21,7 +21,9 @@ export function useGlobalShortcuts() {
       { kind: 'list', id: INBOX_ID },
       ...data.lists.map((l): Scope => ({ kind: 'list', id: l.id })),
       { kind: 'view', id: 'all' },
+      { kind: 'view', id: 'scheduled' },
       { kind: 'view', id: 'pinned' },
+      { kind: 'view', id: 'notes' },
       { kind: 'view', id: 'completed' },
       { kind: 'view', id: 'trash' },
     ]

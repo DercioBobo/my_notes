@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
-import { ArchiveRestore, Check, Ellipsis, FileText, Pin, Trash2, X } from '@lucide/vue'
+import { ArchiveRestore, Bell, Check, Ellipsis, FileText, Pin, StickyNote, Trash2, X } from '@lucide/vue'
 import RoundCheck from './RoundCheck.vue'
 import type { ItemRecord } from '@/db/types'
 import { INBOX_ID } from '@/db/types'
 import { daysLeftInTrash } from '@/db/repo'
 import { snippet } from '@/lib/text'
+import { formatWhen } from '@/lib/when'
+import { useNow } from '@/composables/useNow'
 import { useDataStore } from '@/stores/data'
 import { useMenuStore } from '@/stores/menu'
 import { listColorVar, useItemActions } from '@/composables/useItemActions'
@@ -26,6 +28,17 @@ const actions = useItemActions()
 // Only freshly captured items slide in (not every row on page load).
 const isNew = Date.now() - props.item.createdAt < 1500
 const inTrash = computed(() => !!props.item.deletedAt)
+const isNote = computed(() => props.item.kind === 'note')
+const now = useNow()
+const reminder = computed(() => {
+  const at = props.item.remindAt
+  if (at === null || inTrash.value) return null
+  return {
+    label: formatWhen(at, now.value),
+    overdue: at <= now.value && !props.item.completed,
+    done: props.item.completed,
+  }
+})
 const preview = computed(() => snippet(props.item.bodyText))
 const list = computed(() => {
   const id = data.effectiveListId(props.item)
@@ -63,7 +76,7 @@ onBeforeUnmount(() => {
 })
 
 const swipe = useSwipe({
-  onRight: inTrash.value ? undefined : () => onToggle(),
+  onRight: inTrash.value || isNote.value ? undefined : () => onToggle(),
   onLeft: inTrash.value ? undefined : () => actions.trash(props.item),
 })
 
@@ -127,8 +140,17 @@ function onClick() {
       v-on="swipe.listeners"
       @click="onClick"
     >
+      <div
+        v-if="isNote && !inTrash"
+        class="flex size-7 shrink-0 items-center justify-center"
+        :style="{ color: checkColor ?? 'var(--accent)' }"
+        aria-label="Note"
+        role="img"
+      >
+        <StickyNote :size="18" />
+      </div>
       <RoundCheck
-        v-if="!inTrash"
+        v-else-if="!inTrash"
         :checked="shownChecked"
         :color="checkColor"
         :label="shownChecked ? `Mark ${item.title} as not done` : `Mark ${item.title} as done`"
@@ -147,13 +169,22 @@ function onClick() {
             >{{ item.title || 'Untitled' }}</span
           >
           <FileText
-            v-if="item.bodyText"
+            v-if="item.bodyText && !isNote"
             :size="13"
             class="shrink-0 text-faint"
             aria-label="Has a note"
           />
         </div>
         <p v-if="preview" class="mt-0.5 truncate text-[13px] text-muted">{{ preview }}</p>
+        <p
+          v-if="reminder"
+          class="mt-0.5 flex items-center gap-1 text-[12px]"
+          :class="reminder.overdue ? 'font-medium text-danger' : 'text-muted'"
+        >
+          <Bell :size="12" aria-hidden="true" />
+          <span :class="{ 'line-through': reminder.done }">{{ reminder.label }}</span>
+          <span v-if="reminder.overdue" class="sr-only">(overdue)</span>
+        </p>
         <p v-if="inTrash" class="mt-0.5 text-[12px] text-muted">
           {{ daysLeftInTrash(item.deletedAt as number) }} days left ·
           {{ list ? list.name : 'Inbox' }}

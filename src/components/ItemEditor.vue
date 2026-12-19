@@ -4,12 +4,26 @@ import { EditorContent, useEditor } from '@tiptap/vue-3'
 import StarterKit from '@tiptap/starter-kit'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
 import { Placeholder } from '@tiptap/extensions'
-import { ArchiveRestore, ChevronDown, ChevronLeft, Ellipsis, Pin, X } from '@lucide/vue'
+import {
+  ArchiveRestore,
+  Bell,
+  ChevronDown,
+  ChevronLeft,
+  CircleCheck,
+  Ellipsis,
+  Pin,
+  StickyNote,
+  X,
+} from '@lucide/vue'
 import EditorToolbar from './EditorToolbar.vue'
 import RoundCheck from './RoundCheck.vue'
+import ReminderPicker from './ReminderPicker.vue'
 import { INBOX_ID, type ItemRecord } from '@/db/types'
 import { daysLeftInTrash, setBody, updateItem } from '@/db/repo'
 import { relativeTime } from '@/lib/time'
+import { formatWhen } from '@/lib/when'
+import { useNow } from '@/composables/useNow'
+import { useUiStore } from '@/stores/ui'
 import { useDataStore } from '@/stores/data'
 import { useMenuStore } from '@/stores/menu'
 import { listColorVar, useItemActions } from '@/composables/useItemActions'
@@ -21,7 +35,35 @@ const data = useDataStore()
 const menu = useMenuStore()
 const actions = useItemActions()
 
+const ui = useUiStore()
+const now = useNow()
 const inTrash = computed(() => !!props.item.deletedAt)
+const isNote = computed(() => props.item.kind === 'note')
+
+// ------------------------------------------------------------ reminder
+const pickerOpen = ref(false)
+const reminderLabel = computed(() =>
+  props.item.remindAt === null ? null : formatWhen(props.item.remindAt, now.value),
+)
+const overdue = computed(
+  () => props.item.remindAt !== null && props.item.remindAt <= now.value && !props.item.completed,
+)
+
+// "Pick a date and time…" from a menu opens the picker here.
+watch(
+  () => ui.reminderPickerFor,
+  (id) => {
+    if (id === props.item.id) {
+      pickerOpen.value = true
+      ui.reminderPickerFor = null
+    }
+  },
+  { immediate: true },
+)
+
+function setKind(kind: 'task' | 'note') {
+  if (props.item.kind !== kind) actions.toggleKind(props.item)
+}
 const listId = computed(() => data.effectiveListId(props.item))
 const list = computed(() => (listId.value === INBOX_ID ? null : data.listById.get(listId.value)))
 
@@ -245,8 +287,17 @@ function close() {
     <div class="min-h-0 flex-1 overflow-y-auto">
       <div class="mx-auto max-w-[680px] px-5 pt-5 md:px-8">
         <div class="flex items-start gap-2">
+          <span
+            v-if="isNote && !inTrash"
+            class="mt-1 flex size-7 shrink-0 items-center justify-center"
+            :style="{ color: list ? listColorVar(list.color) : 'var(--accent)' }"
+            role="img"
+            aria-label="Note"
+          >
+            <StickyNote :size="20" />
+          </span>
           <RoundCheck
-            v-if="!inTrash"
+            v-else-if="!inTrash"
             :checked="item.completed"
             :color="list ? listColorVar(list.color) : undefined"
             :label="item.completed ? 'Mark as not done' : 'Mark as done'"
@@ -262,15 +313,69 @@ function close() {
             placeholder="Title"
             :readonly="inTrash"
             class="w-full resize-none overflow-hidden bg-transparent text-[24px] leading-tight font-bold tracking-tight text-ink outline-none placeholder:text-faint"
-            :class="item.completed ? 'text-muted line-through decoration-2' : ''"
+            :class="item.completed && !isNote ? 'text-muted line-through decoration-2' : ''"
             @input="(autosize(), saveTitleSoon())"
             @keydown="onTitleKey"
             @blur="flushTitle"
           />
         </div>
-        <p class="mt-1 mb-4 pl-9 text-[12px] text-muted">
-          Edited {{ relativeTime(item.updatedAt) }}
-        </p>
+        <div class="relative mt-2 mb-4 flex flex-wrap items-center gap-2 pl-9 text-[12px] text-muted">
+          <div
+            v-if="!inTrash"
+            class="flex rounded-full bg-fill p-0.5"
+            role="radiogroup"
+            aria-label="Type"
+          >
+            <button
+              type="button"
+              role="radio"
+              :aria-checked="!isNote"
+              class="flex h-7 items-center gap-1 rounded-full px-2.5 font-medium transition-colors"
+              :class="!isNote ? 'bg-surface text-ink shadow-sm' : 'hover:text-ink'"
+              @click="setKind('task')"
+            >
+              <CircleCheck :size="13" /> Task
+            </button>
+            <button
+              type="button"
+              role="radio"
+              :aria-checked="isNote"
+              class="flex h-7 items-center gap-1 rounded-full px-2.5 font-medium transition-colors"
+              :class="isNote ? 'bg-surface text-ink shadow-sm' : 'hover:text-ink'"
+              @click="setKind('note')"
+            >
+              <StickyNote :size="13" /> Note
+            </button>
+          </div>
+          <template v-if="!inTrash">
+            <button
+              type="button"
+              class="flex h-8 items-center gap-1.5 rounded-full px-2.5 font-medium transition-colors"
+              :class="
+                reminderLabel
+                  ? overdue
+                    ? 'bg-danger/10 text-danger'
+                    : 'bg-accent-soft text-accent'
+                  : 'hover:bg-fill hover:text-ink'
+              "
+              :aria-expanded="pickerOpen"
+              data-reminder-button
+              @click="pickerOpen = !pickerOpen"
+            >
+              <Bell :size="13" />
+              {{ reminderLabel ?? 'Remind me' }}
+            </button>
+            <div v-if="pickerOpen" class="fixed inset-0 z-30" @click="pickerOpen = false" />
+            <ReminderPicker
+              v-if="pickerOpen"
+              class="absolute top-full left-0 z-40 mt-1 sm:left-9"
+              :remind-at="item.remindAt"
+              @set="(at) => actions.setReminder(item, at)"
+              @close="pickerOpen = false"
+            />
+          </template>
+          <span>Edited {{ relativeTime(item.updatedAt) }}</span>
+        </div>
 
         <div v-if="editor && !inTrash" class="sticky top-2 z-10 mb-4 flex justify-center">
           <EditorToolbar :editor="editor" />

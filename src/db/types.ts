@@ -37,8 +37,13 @@ export interface ListRecord extends SyncFields {
   deletedAt: Ms | null
 }
 
+/** A task can be ticked off; a note cannot. */
+export type ItemKind = 'task' | 'note'
+export const ITEM_KINDS: readonly ItemKind[] = ['task', 'note']
+
 export interface ItemRecord extends SyncFields {
   listId: string
+  kind: ItemKind
   title: string
   /** Rich text body as TipTap JSON, or null for a simple one-line item. */
   body: JSONContent | null
@@ -48,7 +53,7 @@ export interface ItemRecord extends SyncFields {
   completedAt: Ms | null
   pinned: boolean
   sortOrder: number
-  /** Reserved for version 2 (scheduled reminders). Always null for now. */
+  /** Reminder time, or null. Works on tasks and notes. */
   remindAt: Ms | null
   /** Set when the item is in the Trash. */
   deletedAt: Ms | null
@@ -56,7 +61,7 @@ export interface ItemRecord extends SyncFields {
   purged: boolean
 }
 
-export type ViewId = 'all' | 'pinned' | 'completed' | 'trash'
+export type ViewId = 'all' | 'scheduled' | 'pinned' | 'notes' | 'completed' | 'trash'
 
 export type Scope = { kind: 'list'; id: string } | { kind: 'view'; id: ViewId }
 

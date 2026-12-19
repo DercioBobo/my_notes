@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
+  CalendarClock,
   CircleCheck,
   Ellipsis,
   Inbox,
@@ -13,6 +14,7 @@ import {
   Plus,
   Search,
   Settings,
+  StickyNote,
   Trash2,
 } from '@lucide/vue'
 import ListDialog from './ListDialog.vue'
@@ -41,7 +43,9 @@ const isCurrent = (s: Scope) => !!current.value && sameScope(current.value, s)
 
 const views: { id: ViewId; label: string; icon: typeof Layers; color: string }[] = [
   { id: 'all', label: 'All', icon: Layers, color: 'var(--c-gray)' },
+  { id: 'scheduled', label: 'Scheduled', icon: CalendarClock, color: 'var(--c-red)' },
   { id: 'pinned', label: 'Pinned', icon: Pin, color: 'var(--c-orange)' },
+  { id: 'notes', label: 'Notes', icon: StickyNote, color: 'var(--c-yellow)' },
   { id: 'completed', label: 'Completed', icon: CircleCheck, color: 'var(--c-green)' },
   { id: 'trash', label: 'Trash', icon: Trash2, color: 'var(--c-gray)' },
 ]

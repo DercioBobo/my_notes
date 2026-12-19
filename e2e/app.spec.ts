@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
-/** The capture bar is the textbox named "New item in …". */
-const captureBar = (page: Page) => page.getByRole('textbox', { name: /^New item in / })
+/** The capture bar is the textbox named "New task in …" (or "New note in …"). */
+const captureBar = (page: Page) => page.getByRole('textbox', { name: /^New (task|note) in / })
 
 /** On phones the sidebar is a drawer that must be opened first. */
 async function showSidebar(page: Page, isMobile: boolean) {
@@ -117,4 +117,40 @@ test('delete moves to Trash, and Restore brings it back', async ({ page, isMobil
   await expect(page.getByText('30 days left')).toBeVisible()
   await page.getByRole('button', { name: 'Restore' }).click()
   await expect(page.getByText('Trash is empty')).toBeVisible()
+})
+
+test('notes have no checkbox, and @time sets a reminder shown in Scheduled', async ({ page }) => {
+  await page.goto('/')
+  const capture = captureBar(page)
+  await capture.click()
+
+  // Switch the capture bar to notes and write one.
+  await page.getByRole('button', { name: /New items are tasks/ }).click()
+  await expect(capture).toHaveAccessibleName(/^New note in /)
+  await capture.fill('Gift ideas')
+  await capture.press('Enter')
+  const inbox = page.getByRole('list', { name: 'Inbox items' })
+  const note = inbox.getByRole('listitem').filter({ hasText: 'Gift ideas' })
+  await expect(note.getByRole('img', { name: 'Note' })).toBeVisible()
+  await expect(note.getByRole('checkbox')).toHaveCount(0)
+
+  // "- " makes a task even while the switch says note; @time shows a preview before saving.
+  await capture.fill('- Pay rent @tomorrow 9am')
+  await expect(page.locator('[data-capture-when]')).toContainText('Tomorrow')
+  await capture.press('Enter')
+  const task = inbox.getByRole('listitem').filter({ hasText: 'Pay rent' })
+  await expect(task.getByRole('checkbox', { name: 'Mark Pay rent as done' })).toBeVisible()
+  await expect(task).toContainText('Tomorrow')
+  await expect(task).not.toContainText('@')
+
+  // The note can become a task from the editor.
+  await note.click()
+  await page.getByRole('radio', { name: 'Task' }).click()
+  await expect(page.getByRole('checkbox', { name: 'Mark as done' })).toBeVisible()
+
+  // Scheduled lists the reminder.
+  await page.goto('/view/scheduled')
+  await expect(page.getByRole('heading', { level: 1, name: 'Scheduled' })).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Scheduled items' })).toContainText('Pay rent')
+  await expect(page.getByRole('list', { name: 'Scheduled items' })).not.toContainText('Gift ideas')
 })

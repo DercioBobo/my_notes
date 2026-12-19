@@ -52,6 +52,9 @@ pub fn run() {
             .plugin(tauri_plugin_global_shortcut::Builder::new().build());
     }
 
+    // Reminder notifications (Windows toast).
+    builder = builder.plugin(tauri_plugin_notification::init());
+
     builder
         .setup(|app| {
             if cfg!(debug_assertions) {

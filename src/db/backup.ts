@@ -55,10 +55,11 @@ function toItem(raw: unknown): ItemRecord | null {
   return {
     id: raw.id,
     listId: str(raw.listId, 'inbox') || 'inbox',
+    kind: raw.kind === 'note' ? 'note' : 'task',
     title: str(raw.title),
     body: isObj(raw.body) ? (raw.body as ItemRecord['body']) : null,
     bodyText: str(raw.bodyText),
-    completed: raw.completed === true,
+    completed: raw.completed === true && raw.kind !== 'note',
     completedAt: num(raw.completedAt),
     pinned: raw.pinned === true,
     sortOrder: num(raw.sortOrder, -now) as number,

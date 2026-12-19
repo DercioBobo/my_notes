@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
+  CalendarClock,
   ChevronRight,
   CircleCheck,
   Ellipsis,
@@ -13,6 +14,7 @@ import {
   Pencil,
   Pin,
   Search,
+  StickyNote,
   Trash2,
 } from '@lucide/vue'
 import CaptureBar from '@/components/CaptureBar.vue'
@@ -54,9 +56,14 @@ const title = computed(() => {
 const color = computed(() => {
   const s = scope.value
   if (s.kind === 'list') return list.value ? listColorVar(list.value.color) : 'var(--accent)'
-  return { all: 'var(--ink)', pinned: 'var(--c-orange)', completed: 'var(--c-green)', trash: 'var(--muted)' }[
-    s.id
-  ]
+  return {
+    all: 'var(--ink)',
+    scheduled: 'var(--c-red)',
+    pinned: 'var(--c-orange)',
+    notes: 'var(--c-yellow)',
+    completed: 'var(--c-green)',
+    trash: 'var(--muted)',
+  }[s.id]
 })
 
 const groups = computed(() => data.itemsFor(scope.value))
@@ -66,6 +73,10 @@ const canCapture = computed(
 )
 const defaultListId = computed(() => (scope.value.kind === 'list' ? scope.value.id : INBOX_ID))
 const showListBadge = computed(() => scope.value.kind === 'view')
+/** The Notes view only makes notes. */
+const forceKind = computed(() =>
+  scope.value.kind === 'view' && scope.value.id === 'notes' ? ('note' as const) : undefined,
+)
 const isTrash = computed(() => scope.value.kind === 'view' && scope.value.id === 'trash')
 
 // A list that no longer exists (deleted here or on another device) -> back to the Inbox.
@@ -106,7 +117,11 @@ function onSaved(result: CaptureResult) {
   const s = scope.value
   const visibleHere =
     (s.kind === 'list' && s.id === result.listId) ||
-    (s.kind === 'view' && (s.id === 'all' || (s.id === 'pinned' && result.item.pinned)))
+    (s.kind === 'view' &&
+      (s.id === 'all' ||
+        (s.id === 'pinned' && result.item.pinned) ||
+        (s.id === 'notes' && result.item.kind === 'note') ||
+        (s.id === 'scheduled' && result.item.remindAt !== null)))
   if (!visibleHere) {
     ui.toast(`Saved to ${result.listName}`, {
       label: 'Show',
@@ -176,6 +191,16 @@ const empty = computed(() => {
   }
   return {
     all: { icon: Layers, title: 'Nothing here yet', text: 'Everything you capture shows up here.' },
+    scheduled: {
+      icon: CalendarClock,
+      title: 'No reminders',
+      text: 'Add @tomorrow 9am (or @fri, @20/12 18:00, @in 2h) to an item, or press R on a selected item.',
+    },
+    notes: {
+      icon: StickyNote,
+      title: 'No notes yet',
+      text: 'Notes have no checkbox. Type above to write one, or press T to turn a task into a note.',
+    },
     pinned: {
       icon: Pin,
       title: 'No pinned items',
@@ -246,9 +271,18 @@ function onKeydown(e: KeyboardEvent) {
       break
     case 'x':
     case ' ':
-      if (item && !item.deletedAt) {
+      if (item && !item.deletedAt && item.kind === 'task') {
         e.preventDefault()
         actions.toggleComplete(item)
+      }
+      break
+    case 't':
+      if (item && !item.deletedAt) actions.toggleKind(item)
+      break
+    case 'r':
+      if (item && !item.deletedAt) {
+        const el = document.querySelector<HTMLElement>(`[data-id="${item.id}"]`)
+        if (el) menu.openAt(el, actions.reminderEntries(item))
       }
       break
     case 'p':
@@ -349,7 +383,7 @@ watch(
       </header>
 
       <div v-if="canCapture" class="relative z-20 px-3 pt-3 pb-1 md:px-7">
-        <CaptureBar :default-list-id="defaultListId" @saved="onSaved" />
+        <CaptureBar :default-list-id="defaultListId" :force-kind="forceKind" @saved="onSaved" />
       </div>
       <p v-else-if="isTrash" class="px-4 pt-1 text-[13px] text-muted md:px-8">
         Items are deleted for ever after 30 days.

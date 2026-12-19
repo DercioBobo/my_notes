@@ -2,6 +2,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import {
+  Bell,
+  BellRing,
   ChevronLeft,
   Cloud,
   CloudOff,
@@ -19,6 +21,12 @@ import {
 import { db } from '@/db/db'
 import { backupFileName, exportAll, importBackup } from '@/db/backup'
 import { isTauri } from '@/lib/platform'
+import {
+  notifyPermission,
+  requestNotifyPermission,
+  showNotification,
+  type NotifyPermission,
+} from '@/lib/notify'
 import { relativeTime } from '@/lib/time'
 import { resetSyncState } from '@/sync/core'
 import { syncEngine } from '@/sync/engine'
@@ -112,6 +120,21 @@ async function doImport(e: Event) {
   }
 }
 
+// ------------------------------------------------------------ reminders
+const notify = ref<NotifyPermission>('default')
+onMounted(async () => (notify.value = await notifyPermission()))
+
+async function allowNotifications() {
+  notify.value = await requestNotifyPermission()
+  if (notify.value === 'granted') testNotification()
+  else if (notify.value === 'denied') ui.toast('Notifications are blocked in the browser settings')
+}
+
+async function testNotification() {
+  const ok = await showNotification({ title: 'My Notes', body: 'Reminders will look like this.' })
+  if (!ok) ui.toast('Could not show a notification')
+}
+
 // ------------------------------------------------------------ desktop (Tauri)
 const autostart = ref(false)
 const autostartReady = ref(false)
@@ -180,6 +203,42 @@ async function toggleAutostart() {
             <component :is="t.icon" :size="15" /> {{ t.label }}
           </button>
         </div>
+      </section>
+
+      <!-- Reminders -->
+      <section class="card">
+        <h2 class="card-title">Reminders</h2>
+        <div class="row">
+          <span>
+            <span class="block font-medium">Notifications on this device</span>
+            <span class="block text-[13px] text-muted">
+              <template v-if="notify === 'granted'">On. Reminders pop up while My Notes is open{{ isTauri ? ' or in the tray' : '' }}.</template>
+              <template v-else-if="notify === 'denied'">Blocked. Allow notifications for this site in the browser settings.</template>
+              <template v-else-if="notify === 'unsupported'">Not available here. Reminders show inside the app and in red when overdue.</template>
+              <template v-else>Off. Reminders show inside the app only.</template>
+            </span>
+          </span>
+          <button
+            v-if="notify === 'default'"
+            type="button"
+            class="btn-primary shrink-0"
+            @click="allowNotifications"
+          >
+            <Bell :size="15" /> Allow
+          </button>
+          <button
+            v-else-if="notify === 'granted'"
+            type="button"
+            class="btn-plain shrink-0"
+            @click="testNotification"
+          >
+            <BellRing :size="15" /> Test
+          </button>
+        </div>
+        <p v-if="!isTauri" class="mt-3 border-t border-line pt-3 text-[13px] text-muted">
+          On the web and iPhone, a reminder can only pop up while the app is open. Missed ones show
+          in red in Scheduled.
+        </p>
       </section>
 
       <!-- Sync -->

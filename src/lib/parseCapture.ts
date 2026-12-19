@@ -1,3 +1,6 @@
+import type { ItemKind } from '@/db/types'
+import { findWhen } from './when'
+
 export interface ParsedCapture {
   title: string
   /** The #tag that chooses the list (without "#"), or null. */
@@ -5,6 +8,13 @@ export interface ParsedCapture {
   pinned: boolean
   /** Text after " // ", or null. */
   bodyText: string | null
+  /**
+   * Chosen by the text itself: "- " at the start = task; a " // " body = note.
+   * null = use the Task / Note switch.
+   */
+  kind: ItemKind | null
+  /** Reminder time from "@…" (ms), or null. */
+  remindAt: number | null
 }
 
 const TAG_RE = /(^|\s)#([\p{L}\p{N}_-]+)/u
@@ -13,16 +23,33 @@ const TAG_RE = /(^|\s)#([\p{L}\p{N}_-]+)/u
  * Parses the quick capture syntax:
  *   "Dune 3 #movies"            -> title "Dune 3", list "movies"
  *   "Call bank !"               -> pinned
- *   "Trip ideas // beach, hike" -> body "beach, hike"
+ *   "Trip ideas // beach, hike" -> body "beach, hike" (a note)
+ *   "- Pay rent @fri 9am"       -> a task with a reminder
  * Only the first #tag chooses the list; later tags stay in the text.
  */
-export function parseCapture(input: string): ParsedCapture {
+export function parseCapture(input: string, now: Date = new Date()): ParsedCapture {
   let head = input
   let bodyText: string | null = null
-  const sep = input.indexOf(' // ')
+  let kind: ItemKind | null = null
+
+  const dash = /^\s*-\s+/.exec(head)
+  if (dash) {
+    kind = 'task'
+    head = head.slice(dash[0].length)
+  }
+
+  const sep = head.indexOf(' // ')
   if (sep >= 0) {
-    head = input.slice(0, sep)
-    bodyText = input.slice(sep + 4).trim() || null
+    bodyText = head.slice(sep + 4).trim() || null
+    head = head.slice(0, sep)
+    if (bodyText && !kind) kind = 'note'
+  }
+
+  let remindAt: number | null = null
+  const when = findWhen(head, now)
+  if (when) {
+    remindAt = when.at
+    head = head.slice(0, when.start) + ' ' + head.slice(when.end)
   }
 
   let listTag: string | null = null
@@ -40,7 +67,7 @@ export function parseCapture(input: string): ParsedCapture {
   }
 
   const title = head.replace(/\s+/g, ' ').trim()
-  return { title, listTag, pinned, bodyText }
+  return { title, listTag, pinned, bodyText, kind, remindAt }
 }
 
 /** Returns the "#partial" tag being typed at the caret, for suggestions. */

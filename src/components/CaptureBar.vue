@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { CornerDownLeft, Inbox, Plus } from '@lucide/vue'
+import { Bell, CircleCheck, CornerDownLeft, Inbox, Plus, StickyNote } from '@lucide/vue'
 import { captureItem, type CaptureResult } from '@/db/repo'
-import { INBOX_ID } from '@/db/types'
-import { tagAtCaret } from '@/lib/parseCapture'
+import { INBOX_ID, type ItemKind } from '@/db/types'
+import { parseCapture, tagAtCaret } from '@/lib/parseCapture'
+import { formatWhen } from '@/lib/when'
 import { normalizeName, tagToListName } from '@/lib/text'
 import { useDataStore } from '@/stores/data'
 import { useUiStore } from '@/stores/ui'
+import { useSettingsStore } from '@/stores/settings'
 import { listColorVar } from '@/composables/useItemActions'
 
 const props = withDefaults(
@@ -15,13 +17,16 @@ const props = withDefaults(
     defaultListId?: string
     /** Larger standalone style for the desktop quick-capture window. */
     standalone?: boolean
+    /** Always make this kind (the Notes view only makes notes). */
+    forceKind?: ItemKind
   }>(),
-  { defaultListId: INBOX_ID, standalone: false },
+  { defaultListId: INBOX_ID, standalone: false, forceKind: undefined },
 )
 const emit = defineEmits<{ saved: [result: CaptureResult]; escape: [] }>()
 
 const data = useDataStore()
 const ui = useUiStore()
+const settings = useSettingsStore()
 const input = ref<HTMLInputElement | null>(null)
 const text = ref('')
 const caret = ref(0)
@@ -31,6 +36,22 @@ const focused = ref(false)
 const targetName = computed(() =>
   props.defaultListId === INBOX_ID ? 'Inbox' : data.listName(props.defaultListId),
 )
+
+// ------------------------------------------------------------ task / note, reminder preview
+const parsed = computed(() => (text.value.trim() ? parseCapture(text.value) : null))
+/** What Enter will save: the text can choose ("- " task, " // " note), else the switch. */
+const baseKind = computed<ItemKind>(() => props.forceKind ?? settings.captureKind)
+const kind = computed(() => parsed.value?.kind ?? baseKind.value)
+const placeholder = computed(() => `New ${baseKind.value} in ${targetName.value}`)
+const whenLabel = computed(() =>
+  parsed.value?.remindAt != null ? formatWhen(parsed.value.remindAt) : null,
+)
+
+function toggleKind() {
+  if (props.forceKind) return
+  settings.captureKind = settings.captureKind === 'task' ? 'note' : 'task'
+  focus()
+}
 
 // ------------------------------------------------------------ #list suggestions
 const tag = computed(() => (focused.value ? tagAtCaret(text.value, caret.value) : null))
@@ -105,7 +126,7 @@ async function save() {
   text.value = ''
   caret.value = 0
   try {
-    const result = await captureItem(value, props.defaultListId)
+    const result = await captureItem(value, props.defaultListId, baseKind.value)
     if (!result) {
       text.value = value
       return
@@ -177,7 +198,22 @@ defineExpose({ focus })
       role="search"
       @submit.prevent="save"
     >
-      <Plus :size="18" class="shrink-0 text-accent" aria-hidden="true" />
+      <button
+        type="button"
+        class="-ml-1.5 flex size-8 shrink-0 items-center justify-center rounded-full text-accent transition-colors hover:bg-fill"
+        :title="
+          settings.captureKind === 'task'
+            ? 'Making tasks. Click to make notes instead'
+            : 'Making notes. Click to make tasks instead'
+        "
+        :aria-label="settings.captureKind === 'task' ? 'New items are tasks. Switch to notes' : 'New items are notes. Switch to tasks'"
+        data-capture-kind
+        @mousedown.prevent
+        @click="toggleKind"
+      >
+        <StickyNote v-if="kind === 'note'" :size="18" />
+        <CircleCheck v-else :size="18" />
+      </button>
       <input
         ref="input"
         v-model="text"
@@ -186,11 +222,11 @@ defineExpose({ focus })
         autocomplete="off"
         autocapitalize="sentences"
         spellcheck="true"
-        :aria-label="`New item in ${targetName}`"
+        :aria-label="placeholder"
         aria-autocomplete="list"
         :aria-expanded="showSuggestions"
         aria-controls="capture-suggestions"
-        :placeholder="`New item in ${targetName}`"
+        :placeholder="placeholder"
         class="h-full min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-muted"
         :class="standalone ? 'text-[18px]' : 'text-[16px]'"
         data-capture-input
@@ -202,6 +238,13 @@ defineExpose({ focus })
         @blur="focused = false"
       />
       <span
+        v-if="whenLabel"
+        class="flex shrink-0 items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-[12px] font-medium whitespace-nowrap text-accent"
+        data-capture-when
+      >
+        <Bell :size="12" aria-hidden="true" />{{ whenLabel }}
+      </span>
+      <span
         v-if="text"
         class="hidden items-center gap-1 text-[12px] text-faint sm:flex"
         aria-hidden="true"
@@ -212,7 +255,7 @@ defineExpose({ focus })
         v-else-if="focused"
         class="hidden text-[12px] whitespace-nowrap text-faint md:inline"
         aria-hidden="true"
-        >#list · ! pin · // note</span
+        >#list · ! pin · @time · // note</span
       >
     </form>
 

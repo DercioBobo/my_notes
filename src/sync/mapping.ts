@@ -17,6 +17,8 @@ export interface RemoteItem {
   user_id?: string
   id: string
   list_id: string
+  /** 'task' or 'note'. Older rows have the column default 'task'. */
+  kind?: string
   title: string
   body: ItemRecord['body']
   body_text: string
@@ -67,6 +69,7 @@ export function itemToRemote(i: ItemRecord, userId: string): RemoteItem {
     user_id: userId,
     id: i.id,
     list_id: i.listId,
+    kind: i.kind,
     title: i.title,
     body: i.body,
     body_text: i.bodyText,
@@ -86,6 +89,7 @@ export function itemFromRemote(r: RemoteItem): ItemRecord {
   return {
     id: r.id,
     listId: r.list_id,
+    kind: r.kind === 'note' ? 'note' : 'task',
     title: r.title ?? '',
     body: r.body ?? null,
     bodyText: r.body_text ?? '',

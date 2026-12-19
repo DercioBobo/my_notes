@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
+import type { ItemKind } from '@/db/types'
 
 export type Theme = 'system' | 'light' | 'dark'
 const KEY = 'my-notes:theme'
@@ -20,17 +21,27 @@ export function applyTheme(theme: Theme = readTheme()) {
     ?.setAttribute('content', dark ? '#000000' : '#f2f2f7')
 }
 
+const KIND_KEY = 'my-notes:capture-kind'
+
 export const useSettingsStore = defineStore('settings', () => {
   const theme = ref<Theme>(readTheme())
+  /** What the capture bar makes when the text doesn't say: a task or a note. Per device. */
+  const captureKind = ref<ItemKind>(localStorage.getItem(KIND_KEY) === 'note' ? 'note' : 'task')
 
   watch(theme, (t) => {
     localStorage.setItem(KEY, t)
     applyTheme(t)
+  })
+  watch(captureKind, (k) => localStorage.setItem(KIND_KEY, k))
+
+  // Another window (the desktop quick-capture window) changed it.
+  window.addEventListener('storage', (e) => {
+    if (e.key === KIND_KEY) captureKind.value = e.newValue === 'note' ? 'note' : 'task'
   })
 
   window
     .matchMedia('(prefers-color-scheme: dark)')
     .addEventListener('change', () => applyTheme(theme.value))
 
-  return { theme }
+  return { theme, captureKind }
 })

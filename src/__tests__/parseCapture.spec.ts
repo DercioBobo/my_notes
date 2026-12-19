@@ -8,6 +8,8 @@ describe('parseCapture', () => {
       listTag: null,
       pinned: false,
       bodyText: null,
+      kind: null,
+      remindAt: null,
     })
   })
 
@@ -49,6 +51,8 @@ describe('parseCapture', () => {
       listTag: 'travel',
       pinned: true,
       bodyText: 'beach, hiking',
+      kind: 'note',
+      remindAt: null,
     })
   })
 

@@ -1,6 +1,9 @@
 import { useRoute, useRouter } from 'vue-router'
 import {
   ArchiveRestore,
+  Bell,
+  BellOff,
+  CalendarClock,
   CircleCheck,
   Circle,
   Copy,
@@ -8,6 +11,8 @@ import {
   Inbox,
   Pin,
   PinOff,
+  SquareCheck,
+  StickyNote,
   Trash2,
   X,
 } from '@lucide/vue'
@@ -17,6 +22,7 @@ import { useDataStore } from '@/stores/data'
 import { useUiStore } from '@/stores/ui'
 import type { MenuEntry } from '@/stores/menu'
 import { itemIdFromRoute, scopeFromRoute, scopeRoute } from '@/lib/routes'
+import { formatWhen, reminderPresets } from '@/lib/when'
 
 export const listColorVar = (color: string) => `var(--c-${color})`
 
@@ -33,6 +39,44 @@ export function useItemActions() {
 
   async function toggleComplete(item: ItemRecord) {
     await repo.toggleComplete(item.id)
+  }
+
+  async function toggleKind(item: ItemRecord) {
+    const kind = item.kind === 'task' ? 'note' : 'task'
+    await repo.setKind(item.id, kind)
+    ui.toast(kind === 'note' ? 'Changed to a note' : 'Changed to a task', {
+      label: 'Undo',
+      run: () => repo.updateItem(item.id, { kind: item.kind, completed: item.completed }),
+    })
+  }
+
+  async function setReminder(item: ItemRecord, at: number | null) {
+    const before = item.remindAt
+    await repo.setReminder(item.id, at)
+    ui.toast(at === null ? 'Reminder removed' : `Reminder set for ${formatWhen(at)}`, {
+      label: 'Undo',
+      run: () => repo.setReminder(item.id, before),
+    })
+  }
+
+  /** Opens the item with its reminder picker. */
+  function pickReminder(item: ItemRecord) {
+    ui.reminderPickerFor = item.id
+    router.push(scopeRoute(scopeFromRoute(route), item.id))
+  }
+
+  function reminderEntries(item: ItemRecord): MenuEntry[] {
+    return [
+      ...reminderPresets().map((p) => ({
+        label: `${p.label} · ${formatWhen(p.at)}`,
+        icon: Bell,
+        run: () => setReminder(item, p.at),
+      })),
+      { label: 'Pick a date and time…', icon: CalendarClock, run: () => pickReminder(item) },
+      ...(item.remindAt !== null
+        ? [{ label: 'Remove reminder', icon: BellOff, danger: true, run: () => setReminder(item, null) }]
+        : []),
+    ]
   }
 
   async function togglePin(item: ItemRecord) {
@@ -88,12 +132,30 @@ export function useItemActions() {
         { label: 'Delete forever', icon: X, danger: true, run: () => purge(item) },
       ]
     }
+    const done: MenuEntry[] =
+      item.kind === 'task'
+        ? [
+            {
+              label: item.completed ? 'Mark as not done' : 'Mark as done',
+              icon: item.completed ? Circle : CircleCheck,
+              hint: 'X',
+              run: () => toggleComplete(item),
+            },
+          ]
+        : []
     return [
+      ...done,
       {
-        label: item.completed ? 'Mark as not done' : 'Mark as done',
-        icon: item.completed ? Circle : CircleCheck,
-        hint: 'X',
-        run: () => toggleComplete(item),
+        label: item.remindAt !== null ? `Reminder · ${formatWhen(item.remindAt)}` : 'Remind me',
+        icon: Bell,
+        hint: 'R',
+        children: () => reminderEntries(item),
+      },
+      {
+        label: item.kind === 'task' ? 'Change to note' : 'Change to task',
+        icon: item.kind === 'task' ? StickyNote : SquareCheck,
+        hint: 'T',
+        run: () => toggleKind(item),
       },
       {
         label: item.pinned ? 'Unpin' : 'Pin',
@@ -109,6 +171,10 @@ export function useItemActions() {
 
   return {
     toggleComplete,
+    toggleKind,
+    setReminder,
+    pickReminder,
+    reminderEntries,
     togglePin,
     move,
     duplicate,
