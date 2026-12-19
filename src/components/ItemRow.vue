@@ -1,6 +1,17 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
-import { ArchiveRestore, Bell, Check, Ellipsis, FileText, Pin, StickyNote, Trash2, X } from '@lucide/vue'
+import {
+  ArchiveRestore,
+  Bell,
+  Check,
+  Ellipsis,
+  FileText,
+  ListChecks,
+  Pin,
+  StickyNote,
+  Trash2,
+  X,
+} from '@lucide/vue'
 import RoundCheck from './RoundCheck.vue'
 import type { ItemRecord } from '@/db/types'
 import { INBOX_ID } from '@/db/types'
@@ -18,8 +29,12 @@ const props = defineProps<{
   selected?: boolean
   active?: boolean
   showList?: boolean
+  /** Picked for a bulk action. */
+  marked?: boolean
+  /** Some items are picked (or Select is on): a tap picks instead of opening. */
+  selecting?: boolean
 }>()
-const emit = defineEmits<{ open: [] }>()
+const emit = defineEmits<{ open: [e: MouseEvent]; mark: [] }>()
 
 const data = useDataStore()
 const menu = useMenuStore()
@@ -78,24 +93,65 @@ onBeforeUnmount(() => {
 const swipe = useSwipe({
   onRight: inTrash.value || isNote.value ? undefined : () => onToggle(),
   onLeft: inTrash.value ? undefined : () => actions.trash(props.item),
+  enabled: () => !props.selecting,
 })
 
+// Touch: press and hold a row to start picking items.
+const LONG_PRESS_MS = 450
+let pressTimer: ReturnType<typeof setTimeout> | undefined
+let pressX = 0
+let pressY = 0
+let longPressed = false
+function onPressStart(e: PointerEvent) {
+  longPressed = false
+  if (e.pointerType !== 'touch') return
+  pressX = e.clientX
+  pressY = e.clientY
+  clearTimeout(pressTimer)
+  pressTimer = setTimeout(() => {
+    if (swipe.swiping.value) return
+    longPressed = true
+    navigator.vibrate?.(10)
+    emit('mark')
+  }, LONG_PRESS_MS)
+}
+function onPressMove(e: PointerEvent) {
+  if (Math.abs(e.clientX - pressX) > 8 || Math.abs(e.clientY - pressY) > 8) clearTimeout(pressTimer)
+}
+function onPressEnd() {
+  clearTimeout(pressTimer)
+}
+onBeforeUnmount(() => clearTimeout(pressTimer))
+
+function rowEntries() {
+  return [
+    { label: props.marked ? 'Unselect' : 'Select', icon: ListChecks, run: () => emit('mark') },
+    ...actions.menuEntries(props.item),
+  ]
+}
+
 function openMenu(e: MouseEvent) {
+  // A long press on Android also fires contextmenu: it already picked the item.
+  if (longPressed) return
   menu.open({
     x: e.clientX,
     y: e.clientY,
-    entries: actions.menuEntries(props.item),
+    entries: rowEntries(),
     returnFocus: e.currentTarget as HTMLElement,
   })
 }
 
 function openMenuFromButton(e: MouseEvent) {
-  menu.openAt(e.currentTarget as HTMLElement, actions.menuEntries(props.item))
+  menu.openAt(e.currentTarget as HTMLElement, rowEntries())
 }
 
-function onClick() {
+function onClick(e: MouseEvent) {
   if (swipe.swiping.value) return
-  emit('open')
+  if (longPressed) {
+    longPressed = false
+    return
+  }
+  emit('open', e)
 }
 </script>
 
@@ -130,7 +186,7 @@ function onClick() {
     <div
       class="item-row group relative flex cursor-default items-start gap-2 rounded-xl py-2 pr-2 pl-1.5 transition-[background-color,opacity] duration-200 [touch-action:pan-y]"
       :class="[
-        active ? 'bg-accent-soft' : selected ? 'bg-fill' : 'bg-surface hover:bg-fill/60',
+        marked || active ? 'bg-accent-soft' : selected ? 'bg-fill' : 'bg-surface hover:bg-fill/60',
         completing ? 'opacity-60' : '',
       ]"
       :style="{
@@ -138,10 +194,32 @@ function onClick() {
         transition: swipe.dx.value ? 'none' : undefined,
       }"
       v-on="swipe.listeners"
+      @pointerdown="onPressStart"
+      @pointermove="onPressMove"
+      @pointerup="onPressEnd"
+      @pointercancel="onPressEnd"
       @click="onClick"
     >
+      <button
+        v-if="selecting"
+        type="button"
+        role="checkbox"
+        :aria-checked="!!marked"
+        :aria-label="`Select ${item.title || 'Untitled'}`"
+        class="flex size-7 shrink-0 items-center justify-center"
+        data-no-drag
+        data-mark
+        @click.stop="emit('mark')"
+      >
+        <span
+          class="flex size-[22px] items-center justify-center rounded-md border-[1.5px] transition-colors"
+          :class="marked ? 'border-accent bg-accent text-white' : 'border-faint'"
+        >
+          <Check v-if="marked" :size="15" :stroke-width="3" />
+        </span>
+      </button>
       <div
-        v-if="isNote && !inTrash"
+        v-else-if="isNote && !inTrash"
         class="flex size-7 shrink-0 items-center justify-center"
         :style="{ color: checkColor ?? 'var(--accent)' }"
         aria-label="Note"

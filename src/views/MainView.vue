@@ -9,6 +9,7 @@ import {
   Inbox,
   Layers,
   List,
+  ListChecks,
   Menu,
   Palette,
   Pencil,
@@ -22,6 +23,8 @@ import ItemRow from '@/components/ItemRow.vue'
 import ItemEditor from '@/components/ItemEditor.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ListDialog from '@/components/ListDialog.vue'
+import BulkBar from '@/components/BulkBar.vue'
+import { useBulkActions } from '@/composables/useBulkActions'
 import { INBOX_ID, type ItemRecord } from '@/db/types'
 import { deleteList, emptyTrash, reorderItem, type CaptureResult } from '@/db/repo'
 import { VIEW_TITLES, useDataStore } from '@/stores/data'
@@ -39,6 +42,7 @@ const data = useDataStore()
 const ui = useUiStore()
 const menu = useMenuStore()
 const actions = useItemActions()
+const bulk = useBulkActions()
 const wide = useMediaQuery('(min-width: 1024px)')
 
 const scope = computed(() => scopeFromRoute(route))
@@ -134,11 +138,19 @@ function onSaved(result: CaptureResult) {
 
 // ------------------------------------------------------------ reorder
 const sortEl = ref<HTMLElement | null>(null)
-const canReorder = computed(() => scope.value.kind === 'list')
+// No dragging while picking items.
+const canReorder = computed(
+  () => scope.value.kind === 'list' && !ui.marked.length && !ui.selectMode,
+)
 useSortable(
   sortEl,
   (oldIndex, newIndex) => {
-    const { moved, before, after } = neighbours(groups.value.open, oldIndex, newIndex, (i) => i.sortOrder)
+    const { moved, before, after } = neighbours(
+      groups.value.open,
+      oldIndex,
+      newIndex,
+      (i) => i.sortOrder,
+    )
     if (moved) reorderItem(moved.id, before, after)
   },
   canReorder,
@@ -187,7 +199,11 @@ const empty = computed(() => {
           title: 'Your inbox is clear',
           text: 'Type above and press Enter. Add #list to file it, ! to pin it, @tomorrow 9am for a reminder, or // to add a note.',
         }
-      : { icon: List, title: `Nothing in ${title.value} yet`, text: 'Type above to add the first item.' }
+      : {
+          icon: List,
+          title: `Nothing in ${title.value} yet`,
+          text: 'Type above to add the first item.',
+        }
   }
   return {
     all: { icon: Layers, title: 'Nothing here yet', text: 'Everything you capture shows up here.' },
@@ -224,6 +240,90 @@ const navItems = computed(() => [
   ...groups.value.open,
   ...(showCompleted.value ? groups.value.completed : []),
 ])
+
+// ------------------------------------------------------------ picking several items
+const selecting = computed(() => ui.marked.length > 0 || ui.selectMode)
+const markedSet = computed(() => new Set(ui.marked))
+
+function toggleMark(item: ItemRecord) {
+  ui.marked = markedSet.value.has(item.id)
+    ? ui.marked.filter((id) => id !== item.id)
+    : [...ui.marked, item.id]
+  ui.markAnchor = item.id
+  ui.selectedId = item.id
+}
+
+/** Shift+click: picks everything between the last picked (or highlighted) item and this one. */
+function markRange(item: ItemRecord) {
+  const list = navItems.value
+  const from = list.findIndex((x) => x.id === (ui.markAnchor ?? ui.selectedId))
+  const to = list.findIndex((x) => x.id === item.id)
+  if (from < 0 || to < 0) return toggleMark(item)
+  const [a, b] = from < to ? [from, to] : [to, from]
+  const add = list.slice(a, b + 1).map((x) => x.id)
+  ui.marked = [...ui.marked, ...add.filter((id) => !markedSet.value.has(id))]
+  ui.selectedId = item.id
+}
+
+function selectAll() {
+  ui.marked = navItems.value.map((i) => i.id)
+}
+
+function onRowClick(item: ItemRecord, e: MouseEvent) {
+  if (e.shiftKey) markRange(item)
+  else if (e.ctrlKey || e.metaKey) toggleMark(item)
+  else if (selecting.value) toggleMark(item)
+  else open(item)
+}
+
+// Items that leave this view (moved, restored, deleted elsewhere) are no longer picked.
+watch(groups, (g) => {
+  if (!ui.marked.length) return
+  const here = new Set([...g.open, ...g.completed].map((i) => i.id))
+  const kept = ui.marked.filter((id) => here.has(id))
+  if (kept.length !== ui.marked.length) ui.marked = kept
+})
+
+/** Runs a bar button (menus open anchored to it). */
+function clickBar(name: string) {
+  document.querySelector<HTMLElement>(`[data-bulk-bar] [data-bulk-${name}]`)?.click()
+}
+
+/** Keys while items are picked: they act on all of them. Returns true when handled. */
+function bulkKey(e: KeyboardEvent): boolean {
+  if (!ui.marked.length) return false
+  const inTrash = isTrash.value
+  switch (e.key) {
+    case 'x':
+    case ' ':
+      if (inTrash) return false
+      e.preventDefault()
+      bulk.toggleDone()
+      return true
+    case 'p':
+      if (!inTrash) bulk.togglePin()
+      return true
+    case 't':
+      if (!inTrash) clickBar('kind')
+      return true
+    case 'm':
+      if (!inTrash) clickBar('move')
+      return true
+    case 'r':
+      if (!inTrash) clickBar('remind')
+      return true
+    case 'Delete':
+    case 'Backspace':
+      e.preventDefault()
+      if (inTrash) bulk.purge()
+      else bulk.trash()
+      return true
+    case 'Escape':
+      ui.clearMarked()
+      return true
+  }
+  return false
+}
 const selected = computed(() => navItems.value.find((i) => i.id === ui.selectedId) ?? null)
 
 async function select(item: ItemRecord | undefined) {
@@ -239,17 +339,39 @@ function step(delta: number) {
   const list = navItems.value
   if (!list.length) return
   const i = list.findIndex((x) => x.id === ui.selectedId)
-  const next = i < 0 ? (delta > 0 ? 0 : list.length - 1) : Math.min(list.length - 1, Math.max(0, i + delta))
+  const next =
+    i < 0 ? (delta > 0 ? 0 : list.length - 1) : Math.min(list.length - 1, Math.max(0, i + delta))
   select(list[next])
 }
 
 function onKeydown(e: KeyboardEvent) {
   if (e.defaultPrevented || ui.openModals > 0 || menu.current) return
   if (isTyping(e.target)) return
+  if (
+    (e.ctrlKey || e.metaKey) &&
+    !e.altKey &&
+    e.key.toLowerCase() === 'a' &&
+    navItems.value.length
+  ) {
+    e.preventDefault()
+    selectAll()
+    return
+  }
   if (e.ctrlKey || e.metaKey || e.altKey) return
+  // Shift+↑/↓ picks items while moving.
+  if (e.shiftKey && ['ArrowDown', 'ArrowUp', 'j', 'J', 'k', 'K'].includes(e.key)) {
+    e.preventDefault()
+    const cur = selected.value
+    if (cur && !markedSet.value.has(cur.id)) ui.marked = [...ui.marked, cur.id]
+    step(['ArrowDown', 'j', 'J'].includes(e.key) ? 1 : -1)
+    const next = selected.value
+    if (next && !markedSet.value.has(next.id)) ui.marked = [...ui.marked, next.id]
+    return
+  }
   // A focused button already handles Space / Enter itself.
   const onControl = (e.target as HTMLElement | null)?.closest?.('button, a, [role="checkbox"]')
   if (onControl && (e.key === ' ' || e.key === 'Enter')) return
+  if (bulkKey(e)) return
   const item = selected.value
   switch (e.key) {
     case 'j':
@@ -331,8 +453,10 @@ watch(
   () => {
     showCompleted.value = scope.value.kind === 'view' && scope.value.id === 'completed'
     if (!itemId.value) ui.selectedId = null
+    ui.clearMarked()
   },
 )
+onBeforeUnmount(() => ui.clearMarked())
 </script>
 
 <template>
@@ -362,6 +486,21 @@ watch(
           @click="ui.searchOpen = true"
         >
           <Search :size="20" />
+        </button>
+        <button
+          v-if="groups.open.length || groups.completed.length"
+          type="button"
+          class="h-8 shrink-0 rounded-full px-3 text-[14px] font-medium text-accent hover:bg-accent-soft"
+          :aria-pressed="selecting"
+          title="Select several items (Ctrl+click, Shift+click, Ctrl+A)"
+          data-select-toggle
+          @click="selecting ? ui.clearMarked() : (ui.selectMode = true)"
+        >
+          <span class="flex items-center gap-1.5"
+            ><ListChecks v-if="!selecting" :size="16" aria-hidden="true" />{{
+              selecting ? 'Cancel' : 'Select'
+            }}</span
+          >
         </button>
         <button
           v-if="isTrash && groups.open.length"
@@ -399,7 +538,10 @@ watch(
               :selected="ui.selectedId === item.id"
               :active="itemId === item.id"
               :show-list="showListBadge"
-              @open="open(item)"
+              :marked="markedSet.has(item.id)"
+              :selecting="selecting"
+              @open="(e) => onRowClick(item, e)"
+              @mark="toggleMark(item)"
             />
           </ul>
 
@@ -434,7 +576,10 @@ watch(
                 :selected="ui.selectedId === item.id"
                 :active="itemId === item.id"
                 :show-list="showListBadge"
-                @open="open(item)"
+                :marked="markedSet.has(item.id)"
+                :selecting="selecting"
+                @open="(e) => onRowClick(item, e)"
+                @mark="toggleMark(item)"
               />
             </ul>
           </section>
@@ -450,6 +595,15 @@ watch(
       >
         <ItemEditor :key="openItem.id" :item="openItem" @close="closeEditor" />
       </aside>
+    </Transition>
+
+    <Transition name="bulk">
+      <BulkBar
+        v-if="selecting"
+        :in-trash="isTrash"
+        :total="navItems.length"
+        @select-all="selectAll"
+      />
     </Transition>
 
     <ListDialog :open="dialogOpen" :list="list" @close="dialogOpen = false" />

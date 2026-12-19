@@ -42,6 +42,17 @@ const groups: { title: string; rows: [string[], string][] }[] = [
     ],
   },
   {
+    title: 'Select several',
+    rows: [
+      [[modKey, 'Click'], 'Pick or unpick an item'],
+      [['Shift', 'Click'], 'Pick a range'],
+      [['Shift', '↓'], 'Pick while moving (also Shift ↑)'],
+      [[modKey, 'A'], 'Pick everything in view'],
+      [['X', 'P', 'M', 'R', 'T', 'Del'], 'Act on all picked items'],
+      [['Esc'], 'Clear the selection'],
+    ],
+  },
+  {
     title: 'Quick capture',
     rows: [
       [['#list'], 'Save to a list (creates it)'],

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 /** The capture bar is the textbox named "New task in …" (or "New note in …"). */
 const captureBar = (page: Page) => page.getByRole('textbox', { name: /^New (task|note) in / })
@@ -164,4 +164,58 @@ test('notes have no checkbox, and @time sets a reminder shown in Scheduled', asy
   await expect(page.getByRole('heading', { level: 1, name: 'Scheduled' })).toBeVisible()
   await expect(page.getByRole('list', { name: 'Scheduled items' })).toContainText('Pay rent')
   await expect(page.getByRole('list', { name: 'Scheduled items' })).not.toContainText('Gift ideas')
+})
+
+/** Phones: the Select button, then taps. Desktop: Ctrl+click the first, Shift+click the last. */
+async function pickItems(page: Page, rows: Locator, titles: string[], isMobile: boolean) {
+  if (isMobile) {
+    await page.getByRole('button', { name: 'Select', exact: true }).click()
+    for (const t of titles) await rows.getByText(t, { exact: true }).click()
+    return
+  }
+  await rows.getByText(titles[0]!, { exact: true }).click({ modifiers: ['Control'] })
+  await rows.getByText(titles.at(-1)!, { exact: true }).click({ modifiers: ['Shift'] })
+}
+
+test('select several items and act on them together', async ({ page, isMobile }) => {
+  await page.goto('/')
+  const capture = captureBar(page)
+  await capture.click()
+  for (const t of ['Milk', 'Bread', 'Eggs', 'Keep me']) {
+    await capture.fill(t)
+    await capture.press('Enter')
+  }
+  const rows = page.getByRole('list', { name: 'Inbox items' })
+  await expect(rows.getByText('Keep me')).toBeVisible()
+
+  await pickItems(page, rows, ['Milk', 'Bread', 'Eggs'], isMobile)
+  const bar = page.getByRole('toolbar', { name: '3 selected' })
+  await expect(bar).toBeVisible()
+  // Picking does not open the editor.
+  await expect(page.getByRole('complementary', { name: 'Editor' })).toHaveCount(0)
+  await expect(rows.getByRole('checkbox', { name: 'Select Bread' })).toHaveAttribute('aria-checked', 'true')
+  await expect(rows.getByRole('checkbox', { name: 'Select Keep me' })).toHaveAttribute('aria-checked', 'false')
+
+  // Pin all three, then undo.
+  await bar.getByRole('button', { name: 'Pin' }).click()
+  await expect(page.getByText('Pinned 3 items')).toBeVisible()
+  await expect(rows.getByLabel('Pinned')).toHaveCount(3)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(rows.getByLabel('Pinned')).toHaveCount(0)
+
+  // Delete all three, then undo.
+  await bar.getByRole('button', { name: 'Delete' }).click()
+  await expect(page.getByText('Moved 3 items to Trash')).toBeVisible()
+  await expect(bar).toHaveCount(0)
+  await expect(rows.getByText('Milk', { exact: true })).toHaveCount(0)
+  await expect(rows.getByText('Keep me')).toBeVisible()
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(rows.getByText('Milk', { exact: true })).toBeVisible()
+
+  // Pick everything and tick it all off.
+  await pickItems(page, rows, ['Milk', 'Bread', 'Eggs', 'Keep me'], isMobile)
+  await page.getByRole('toolbar', { name: '4 selected' }).getByRole('button', { name: 'Done' }).click()
+  await expect(page.getByText('4 tasks done')).toBeVisible()
+  await expect(page.getByText('Your inbox is clear')).toHaveCount(0)
+  await expect(rows.getByRole('checkbox')).toHaveCount(0)
 })

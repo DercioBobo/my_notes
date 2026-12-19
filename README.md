@@ -21,6 +21,8 @@ Quick capture syntax:
 
 Reminders also have a picker in the editor ("Remind me") and in the item menu (**R**). The **Scheduled** view lists them by time; overdue ones are red. They pop up as a Windows notification from the desktop app (also from the tray), and as a browser notification while the web app is open (allow it once in Settings → Reminders). Press `?` in the app for all keyboard shortcuts.
 
+**Select several items** to act on them together: **Ctrl+click** (pick one), **Shift+click** (pick a range) or **Ctrl+A** (everything in view) on a computer. On a phone, tap **Select** at the top, or press and hold an item. A bar at the bottom then marks them done, pins, moves to a list, sets a reminder, switches task ↔ note, or deletes. Each action can be undone from the message that follows.
+
 ---
 
 ## Contents

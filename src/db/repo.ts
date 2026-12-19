@@ -309,3 +309,42 @@ export async function purgeExpiredTrash(now = Date.now()): Promise<number> {
 export function daysLeftInTrash(deletedAt: number, now = Date.now()): number {
   return Math.max(0, Math.ceil((deletedAt + TRASH_DAYS * DAY - now) / DAY))
 }
+
+// ---------------------------------------------------------------- several items at once
+
+/** Applies a patch to each item, in one transaction. Returns how many items changed. */
+export async function updateItems(
+  changes: { id: string; patch: ItemPatch }[],
+): Promise<number> {
+  let n = 0
+  await db.transaction('rw', db.items, async () => {
+    for (const { id, patch } of changes) {
+      const item = await db.items.get(id)
+      if (!item || item.purged) continue
+      const next: ItemRecord = { ...item, ...patch, updatedAt: nextStamp(item), dirty: 1 }
+      if (next.kind === 'note') next.completed = false
+      if (next.completed !== item.completed) next.completedAt = next.completed ? Date.now() : null
+      await db.items.put(next)
+      n++
+    }
+  })
+  return n
+}
+
+export async function trashItems(ids: string[]): Promise<void> {
+  await db.transaction('rw', db.items, async () => {
+    for (const id of ids) await trashItem(id)
+  })
+}
+
+export async function restoreItems(ids: string[]): Promise<void> {
+  await db.transaction('rw', db.items, async () => {
+    for (const id of ids) await restoreItem(id)
+  })
+}
+
+export async function purgeItems(ids: string[]): Promise<void> {
+  await db.transaction('rw', db.items, async () => {
+    for (const id of ids) await purgeItem(id)
+  })
+}

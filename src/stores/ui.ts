@@ -22,6 +22,18 @@ export const useUiStore = defineStore('ui', () => {
   const openModals = ref(0)
   /** Item whose reminder picker should open in the editor (from the "Custom…" menu entry). */
   const reminderPickerFor = ref<string | null>(null)
+  /** Items picked for a bulk action (Ctrl/Shift+click, or Select mode on phones). */
+  const marked = ref<string[]>([])
+  /** Phones: tapping a row picks it instead of opening it. */
+  const selectMode = ref(false)
+  /** Where a Shift+click range starts. */
+  const markAnchor = ref<string | null>(null)
+
+  function clearMarked() {
+    marked.value = []
+    markAnchor.value = null
+    selectMode.value = false
+  }
   let nextToast = 1
 
   function focusCapture() {
@@ -47,6 +59,10 @@ export const useUiStore = defineStore('ui', () => {
     toasts,
     openModals,
     reminderPickerFor,
+    marked,
+    selectMode,
+    markAnchor,
+    clearMarked,
     focusCapture,
     toast,
     dismiss,

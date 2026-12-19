@@ -7,7 +7,12 @@ export const SWIPE_THRESHOLD = 80
  * threshold to run an action. Mouse and pen are ignored. Vertical scrolling still works
  * because rows use `touch-action: pan-y`.
  */
-export function useSwipe(handlers: { onRight?: () => void; onLeft?: () => void }) {
+export function useSwipe(handlers: {
+  onRight?: () => void
+  onLeft?: () => void
+  /** Swipes are ignored while this returns false (e.g. while selecting items). */
+  enabled?: () => boolean
+}) {
   const dx = ref(0)
   const swiping = ref(false)
   let startX = 0
@@ -17,6 +22,7 @@ export function useSwipe(handlers: { onRight?: () => void; onLeft?: () => void }
 
   function onPointerDown(e: PointerEvent) {
     if (e.pointerType !== 'touch') return
+    if (handlers.enabled && !handlers.enabled()) return
     tracking = true
     swiping.value = false
     startX = e.clientX

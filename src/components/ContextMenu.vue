@@ -31,7 +31,10 @@ async function place() {
   let left = m.x - r.width // open to the left of the anchor by default
   if (left < pad) left = Math.min(m.x, window.innerWidth - r.width - pad)
   let top = m.y
-  if (top + r.height > window.innerHeight - pad) top = Math.max(pad, m.y - r.height - 8)
+  if (top + r.height > window.innerHeight - pad) {
+    const above = m.anchorTop !== undefined ? m.anchorTop - 4 : m.y - 8
+    top = Math.max(pad, above - r.height)
+  }
   pos.value = { left: Math.max(pad, left), top }
   ;(el.querySelector('button') as HTMLButtonElement | null)?.focus()
 }
