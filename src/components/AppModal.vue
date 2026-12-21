@@ -29,6 +29,8 @@ watch(
   () => props.open,
   async (open) => {
     setCounted(open)
+    if (open) document.addEventListener('keydown', onStrayKey)
+    else document.removeEventListener('keydown', onStrayKey)
     if (open) {
       returnFocus = document.activeElement as HTMLElement | null
       await nextTick()
@@ -43,7 +45,15 @@ watch(
   { immediate: true },
 )
 
-onBeforeUnmount(() => setCounted(false))
+onBeforeUnmount(() => {
+  setCounted(false)
+  document.removeEventListener('keydown', onStrayKey)
+})
+
+/** Focus fell out of the dialog (the button it was on went away): Esc and Tab still work. */
+function onStrayKey(e: KeyboardEvent) {
+  if (document.activeElement === document.body) onKeydown(e)
+}
 
 function onKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape') {
@@ -63,7 +73,10 @@ function onKeydown(e: KeyboardEvent) {
     if (e.shiftKey && document.activeElement === first) {
       e.preventDefault()
       last.focus()
-    } else if (!e.shiftKey && document.activeElement === last) {
+    } else if (
+      document.activeElement === document.body ||
+      (!e.shiftKey && document.activeElement === last)
+    ) {
       e.preventDefault()
       first.focus()
     }

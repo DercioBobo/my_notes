@@ -6,6 +6,8 @@ interface ImportMetaEnv {
   readonly VITE_SUPABASE_URL?: string
   /** Public (anon / publishable) Supabase key. Never put the service role key here. */
   readonly VITE_SUPABASE_ANON_KEY?: string
+  /** Address of the web app, for share links made in the desktop app. */
+  readonly VITE_WEB_URL?: string
 }
 
 interface ImportMeta {

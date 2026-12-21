@@ -34,7 +34,7 @@ const props = defineProps<{
   /** Some items are picked (or Select is on): a tap picks instead of opening. */
   selecting?: boolean
 }>()
-const emit = defineEmits<{ open: [e: MouseEvent]; mark: [] }>()
+const emit = defineEmits<{ open: [e: MouseEvent]; openTab: []; mark: [] }>()
 
 const data = useDataStore()
 const menu = useMenuStore()
@@ -199,6 +199,8 @@ function onClick(e: MouseEvent) {
       @pointerup="onPressEnd"
       @pointercancel="onPressEnd"
       @click="onClick"
+      @mousedown.middle.prevent
+      @auxclick.middle.prevent="emit('openTab')"
     >
       <button
         v-if="selecting"

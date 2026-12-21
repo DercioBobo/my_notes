@@ -92,6 +92,53 @@ export async function deleteList(id: string): Promise<void> {
 
 // ---------------------------------------------------------------- items
 
+/** A new item with every field set. */
+function makeItem(
+  fields: Partial<ItemRecord> & Pick<ItemRecord, 'listId' | 'kind' | 'title'>,
+): ItemRecord {
+  const now = Date.now()
+  return {
+    id: newId(),
+    body: null,
+    bodyText: '',
+    completed: false,
+    completedAt: null,
+    pinned: false,
+    // Newest first: a smaller sortOrder is shown higher.
+    sortOrder: -now,
+    remindAt: null,
+    createdAt: now,
+    updatedAt: now,
+    deletedAt: null,
+    purged: false,
+    dirty: 1,
+    ...fields,
+  }
+}
+
+/** The + button: an empty item, to be filled in the editor. */
+export async function createBlankItem(
+  listId: string,
+  kind: ItemKind,
+  pinned = false,
+): Promise<ItemRecord> {
+  const item = makeItem({ listId, kind, title: '', pinned })
+  await db.items.add(item)
+  return item
+}
+
+/** Removes an item made with + when nothing was written in it. Returns true when removed. */
+export async function discardIfBlank(id: string): Promise<boolean> {
+  return db.transaction('rw', db.items, async () => {
+    const item = await db.items.get(id)
+    if (!item || item.purged || item.deletedAt) return false
+    if (item.title.trim() || item.body || item.remindAt !== null) return false
+    // It may already be on the server, so it is removed like any other item.
+    await purgeItem(id)
+    return true
+  })
+}
+
 export interface CaptureResult {
   item: ItemRecord
   /** The list the item was saved to. */
@@ -138,26 +185,15 @@ export async function captureItem(
       else listName = list.name
     }
 
-    const now = Date.now()
-    const item: ItemRecord = {
-      id: newId(),
+    const item = makeItem({
       listId,
       kind: forcedKind ?? parsed.kind ?? defaultKind,
       title: parsed.title || 'Untitled',
       body: parsed.bodyText ? docFromText(parsed.bodyText) : null,
       bodyText: parsed.bodyText ?? '',
-      completed: false,
-      completedAt: null,
       pinned: parsed.pinned,
-      // Newest first: a smaller sortOrder is shown higher.
-      sortOrder: -now,
       remindAt: parsed.remindAt,
-      createdAt: now,
-      updatedAt: now,
-      deletedAt: null,
-      purged: false,
-      dirty: 1,
-    }
+    })
     await db.items.add(item)
     return { item, listId, listName, createdList }
   })
@@ -178,10 +214,11 @@ export type ItemPatch = Partial<
   >
 >
 
-export async function updateItem(id: string, patch: ItemPatch): Promise<void> {
-  await db.transaction('rw', db.items, async () => {
+/** Returns the item's new `updatedAt`, or null when there was nothing to update. */
+export async function updateItem(id: string, patch: ItemPatch): Promise<number | null> {
+  return db.transaction('rw', db.items, async () => {
     const item = await db.items.get(id)
-    if (!item || item.purged) return
+    if (!item || item.purged) return null
     const next: ItemRecord = { ...item, ...patch, updatedAt: nextStamp(item), dirty: 1 }
     // A note cannot be ticked off.
     if (next.kind === 'note') next.completed = false
@@ -189,11 +226,12 @@ export async function updateItem(id: string, patch: ItemPatch): Promise<void> {
       next.completedAt = next.completed ? Date.now() : null
     }
     await db.items.put(next)
+    return next.updatedAt
   })
 }
 
 export async function setBody(id: string, body: JSONContent | null, bodyText: string) {
-  await updateItem(id, { body, bodyText })
+  return updateItem(id, { body, bodyText })
 }
 
 export async function toggleComplete(id: string): Promise<void> {

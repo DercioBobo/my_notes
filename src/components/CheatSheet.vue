@@ -13,6 +13,7 @@ const groups: { title: string; rows: [string[], string][] }[] = [
       [[modKey, 'K'], 'Search'],
       [['N'], 'New item (jump to capture bar)'],
       [['/'], 'New item (jump to capture bar)'],
+      [['C'], 'New empty item, opened (the + button)'],
       [[modKey, ','], 'Settings'],
       [['?'], 'Show these shortcuts'],
     ],
@@ -32,6 +33,8 @@ const groups: { title: string; rows: [string[], string][] }[] = [
       [['J', '↓'], 'Next item'],
       [['K', '↑'], 'Previous item'],
       [['Enter'], 'Open'],
+      [['Shift', 'Enter'], 'Open in a new tab (also middle-click)'],
+      [['Alt', '1–9'], 'Go to that tab'],
       [['X'], 'Tick off (tasks)'],
       [['T'], 'Change task ↔ note'],
       [['R'], 'Remind me…'],
@@ -55,6 +58,8 @@ const groups: { title: string; rows: [string[], string][] }[] = [
   {
     title: 'Quick capture',
     rows: [
+      [['Enter'], 'Save and open the details'],
+      [['Shift', 'Enter'], 'Save and keep typing the next one'],
       [['#list'], 'Save to a list (creates it)'],
       [['!'], 'Pin (at the end)'],
       [['//'], 'Text after it is the note body (makes a note)'],
@@ -72,13 +77,15 @@ const groups: { title: string; rows: [string[], string][] }[] = [
       [[modKey, 'I'], 'Italic'],
       [[modKey, 'Shift', '9'], 'Checklist'],
       [[modKey, 'Shift', '8'], 'Bulleted list'],
-      [[modKey, 'E'], 'Code'],
+      [[modKey, 'E'], 'Code (several lines: one code block)'],
+      [[modKey, 'Alt', 'C'], 'Code block'],
     ],
   },
 ]
 
 if (isTauri) {
   groups[0]!.rows.push([['Ctrl', 'Shift', 'Space'], 'Quick capture from anywhere in Windows'])
+  groups[2]!.rows.push([['Ctrl', 'Tab'], 'Next tab'])
 }
 </script>
 

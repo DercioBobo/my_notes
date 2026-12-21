@@ -120,3 +120,124 @@ begin
   end if;
 end;
 $$;
+
+-- ---------------------------------------------------------------- share links
+-- A share link opens ONE item for anyone who has the link, without an account.
+-- The secret is the token in the link. Guests never touch the tables: they can only call the
+-- two functions below, which check the token every time. Deleting the row stops the link.
+create table if not exists public.shares (
+  user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  item_id     text not null,
+  token       text not null unique check (length(token) >= 32), -- random, made on the device
+  can_edit    boolean not null default false,
+  created_at  timestamptz not null default now(),
+  primary key (user_id, item_id),
+  foreign key (user_id, item_id) references public.items (user_id, id) on delete cascade
+);
+
+alter table public.shares enable row level security;
+
+drop policy if exists "Owner can do everything" on public.shares;
+create policy "Owner can do everything" on public.shares
+  for all to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
+revoke all on public.shares from anon;
+grant select, insert, update, delete on public.shares to authenticated;
+
+-- What a guest may see of an item (never the owner, the list, the reminder…).
+create or replace function public.my_notes_shared_json(i public.items, p_can_edit boolean)
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'title', i.title,
+    'body', i.body,
+    'kind', i.kind,
+    'completed', i.completed,
+    'updated_at', i.updated_at,
+    'can_edit', p_can_edit
+  );
+$$;
+
+-- Reads a shared item. Null when the link is wrong or stopped, or the item is in the Trash.
+create or replace function public.get_shared_note(p_token text)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select public.my_notes_shared_json(i, s.can_edit)
+  from public.shares s
+  join public.items i on i.user_id = s.user_id and i.id = s.item_id
+  where s.token = p_token and i.deleted_at is null and not i.purged;
+$$;
+
+-- Saves a guest's edit (title and body only), if the link allows editing.
+-- p_base is the updated_at the guest started from: if the item changed since, nothing is
+-- saved and the newer version is returned instead ("conflict").
+create or replace function public.update_shared_note(
+  p_token text,
+  p_title text,
+  p_body jsonb,
+  p_body_text text,
+  p_base bigint
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  s public.shares;
+  i public.items;
+  new_body jsonb := nullif(p_body, 'null'::jsonb);
+begin
+  select * into s from public.shares where token = p_token;
+  if not found then
+    return jsonb_build_object('status', 'gone');
+  end if;
+  if not s.can_edit then
+    return jsonb_build_object('status', 'denied');
+  end if;
+
+  select * into i from public.items
+    where user_id = s.user_id and id = s.item_id and deleted_at is null and not purged
+    for update;
+  if not found then
+    return jsonb_build_object('status', 'gone');
+  end if;
+  if p_base is distinct from i.updated_at then
+    return jsonb_build_object('status', 'conflict', 'note', public.my_notes_shared_json(i, true));
+  end if;
+
+  if new_body is not null
+     and (jsonb_typeof(new_body) <> 'object' or new_body ->> 'type' is distinct from 'doc') then
+    raise exception 'Invalid note';
+  end if;
+  if length(coalesce(p_title, '')) > 2000
+     or octet_length(coalesce(new_body::text, '')) > 1000000
+     or octet_length(coalesce(p_body_text, '')) > 1000000 then
+    raise exception 'This note is too long';
+  end if;
+
+  update public.items set
+    title = coalesce(p_title, ''),
+    body = new_body,
+    body_text = coalesce(p_body_text, ''),
+    updated_at = greatest((extract(epoch from clock_timestamp()) * 1000)::bigint, i.updated_at + 1)
+  where user_id = i.user_id and id = i.id
+  returning * into i;
+  return jsonb_build_object('status', 'saved', 'note', public.my_notes_shared_json(i, true));
+end;
+$$;
+
+revoke all on function public.my_notes_shared_json(public.items, boolean) from public, anon, authenticated;
+revoke all on function public.get_shared_note(text) from public;
+revoke all on function public.update_shared_note(text, text, jsonb, text, bigint) from public;
+grant execute on function public.get_shared_note(text) to anon, authenticated;
+grant execute on function public.update_shared_note(text, text, jsonb, text, bigint) to anon, authenticated;

@@ -6,6 +6,7 @@ import { sameScope, scopeFromRoute, scopeRoute } from '@/lib/routes'
 import { useDataStore } from '@/stores/data'
 import { useMenuStore } from '@/stores/menu'
 import { useUiStore } from '@/stores/ui'
+import { useNewItem } from '@/composables/useNewItem'
 
 /** App-wide shortcuts. Item shortcuts (j/k/x/…) live in MainView. */
 export function useGlobalShortcuts() {
@@ -14,6 +15,7 @@ export function useGlobalShortcuts() {
   const menu = useMenuStore()
   const router = useRouter()
   const route = useRoute()
+  const { createAndOpen } = useNewItem()
 
   /** Sidebar order, used by [ and ]. */
   function navOrder(): Scope[] {
@@ -42,6 +44,8 @@ export function useGlobalShortcuts() {
   }
 
   function onKeydown(e: KeyboardEvent) {
+    // Sign-in and shared notes are not part of the app itself.
+    if (route.meta.public) return
     const mod = e.ctrlKey || e.metaKey
 
     // Works everywhere, even while typing.
@@ -67,6 +71,9 @@ export function useGlobalShortcuts() {
     } else if (e.key === '/' || e.key === 'n') {
       e.preventDefault()
       focusCapture()
+    } else if (e.key === 'c') {
+      e.preventDefault()
+      createAndOpen()
     } else if (/^[1-9]$/.test(e.key)) {
       const n = Number(e.key)
       if (n === 1) go({ kind: 'list', id: INBOX_ID })

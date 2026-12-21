@@ -8,6 +8,8 @@ import {
   Circle,
   Copy,
   FolderInput,
+  Layers2,
+  Share2,
   Inbox,
   Pin,
   PinOff,
@@ -21,8 +23,13 @@ import { INBOX_ID, type ItemRecord } from '@/db/types'
 import { useDataStore } from '@/stores/data'
 import { useUiStore } from '@/stores/ui'
 import type { MenuEntry } from '@/stores/menu'
+import { supabaseConfigured } from '@/sync/supabase'
+import { useTabsStore } from '@/stores/tabs'
 import { itemIdFromRoute, scopeFromRoute, scopeRoute } from '@/lib/routes'
 import { formatWhen, reminderPresets } from '@/lib/when'
+
+/** Tabs exist only where the editor sits next to the list. */
+export const TABS_QUERY = '(min-width: 1024px)'
 
 export const listColorVar = (color: string) => `var(--c-${color})`
 
@@ -30,11 +37,20 @@ export const listColorVar = (color: string) => `var(--c-${color})`
 export function useItemActions() {
   const data = useDataStore()
   const ui = useUiStore()
+  const tabs = useTabsStore()
   const route = useRoute()
   const router = useRouter()
 
   function closeEditorIf(id: string) {
-    if (itemIdFromRoute(route) === id) router.replace(scopeRoute(scopeFromRoute(route)))
+    const isOpen = itemIdFromRoute(route) === id
+    const next = tabs.close(id)
+    if (isOpen) router.replace(scopeRoute(scopeFromRoute(route), next))
+  }
+
+  function openInNewTab(item: ItemRecord) {
+    tabs.openNew(item.id)
+    ui.selectedId = item.id
+    router.push(scopeRoute(scopeFromRoute(route), item.id))
   }
 
   async function toggleComplete(item: ItemRecord) {
@@ -143,7 +159,15 @@ export function useItemActions() {
             },
           ]
         : []
+    const tab: MenuEntry[] =
+      window.matchMedia(TABS_QUERY).matches && itemIdFromRoute(route) !== item.id
+        ? [{ label: 'Open in new tab', icon: Layers2, run: () => openInNewTab(item) }]
+        : []
+    const share: MenuEntry[] = supabaseConfigured
+      ? [{ label: 'Share link…', icon: Share2, run: () => (ui.shareFor = item.id) }]
+      : []
     return [
+      ...tab,
       ...done,
       {
         label: item.remindAt !== null ? `Reminder · ${formatWhen(item.remindAt)}` : 'Remind me',
@@ -165,11 +189,13 @@ export function useItemActions() {
       },
       { label: 'Move to', icon: FolderInput, hint: 'M', children: () => moveEntries(item) },
       { label: 'Duplicate', icon: Copy, run: () => duplicate(item) },
+      ...share,
       { label: 'Delete', icon: Trash2, danger: true, hint: 'Del', run: () => trash(item) },
     ]
   }
 
   return {
+    openInNewTab,
     toggleComplete,
     toggleKind,
     setReminder,

@@ -36,6 +36,13 @@ const router = createRouter({
       component: () => import('@/views/ResetPasswordView.vue'),
       meta: { public: true },
     },
+    {
+      // A share link: /shared#<token>. Works without an account.
+      path: '/shared',
+      name: 'shared',
+      component: () => import('@/views/SharedNoteView.vue'),
+      meta: { public: true },
+    },
     { path: '/:pathMatch(.*)*', redirect: '/list/inbox' },
   ],
 })

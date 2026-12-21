@@ -23,7 +23,7 @@ const props = withDefaults(
   }>(),
   { defaultListId: INBOX_ID, standalone: false, forceKind: undefined },
 )
-const emit = defineEmits<{ saved: [result: CaptureResult]; escape: [] }>()
+const emit = defineEmits<{ saved: [result: CaptureResult, stay: boolean]; escape: [] }>()
 
 const data = useDataStore()
 const ui = useUiStore()
@@ -33,6 +33,9 @@ const text = ref('')
 const caret = ref(0)
 const active = ref(0)
 const focused = ref(false)
+
+/** The desktop quick-capture window only saves; the main window opens the new item. */
+const opensDetails = computed(() => !props.standalone && settings.openAfterCapture)
 
 const targetName = computed(() =>
   props.defaultListId === INBOX_ID ? 'Inbox' : data.listName(props.defaultListId),
@@ -132,7 +135,8 @@ async function accept(s: Suggestion) {
 }
 
 // ------------------------------------------------------------ save
-async function save() {
+/** `stay`: keep typing here instead of opening the new item (Shift+Enter). */
+async function save(stay = false) {
   const value = text.value
   if (!value.trim()) return
   // Clear right away so the next item can be typed immediately.
@@ -146,7 +150,7 @@ async function save() {
       text.value = value
       return
     }
-    emit('saved', result)
+    emit('saved', result, stay)
   } catch (e) {
     console.error(e)
     text.value = value
@@ -186,7 +190,7 @@ function onKeydown(e: KeyboardEvent) {
   }
   if (e.key === 'Enter') {
     e.preventDefault()
-    save()
+    save(e.shiftKey || e.ctrlKey || e.metaKey)
   } else if (e.key === 'Escape') {
     e.preventDefault()
     e.stopPropagation()
@@ -218,7 +222,7 @@ defineExpose({ focus })
       class="glass flex items-center gap-2 rounded-2xl pr-2 pl-3.5 transition-shadow duration-200"
       :class="[standalone ? 'h-14' : 'h-12', focused ? 'ring-2 ring-accent/30' : '']"
       role="search"
-      @submit.prevent="save"
+      @submit.prevent="save()"
     >
       <button
         type="button"
@@ -271,7 +275,7 @@ defineExpose({ focus })
         class="hidden items-center gap-1 text-[12px] text-faint lg:flex"
         aria-hidden="true"
       >
-        <CornerDownLeft :size="13" /> to save
+        <CornerDownLeft :size="13" /> {{ opensDetails ? 'open · Shift+↵ add another' : 'to save' }}
       </span>
       <span
         v-else-if="focused"

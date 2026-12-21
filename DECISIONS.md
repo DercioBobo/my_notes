@@ -102,3 +102,19 @@ Choices made while building, where the brief left room. Each one picks the simpl
 - **Only the latest version is offered.** Every older version updates straight to it.
 - **Download in the background, restart when you choose**: the message stays 60 seconds, and Settings keeps a **Restart now** button. Installing uses the passive installer (a small progress window, no questions).
 - **One version number** in package.json, tauri.conf.json and Cargo.toml; `npm run release` sets all three. Settings shows it.
+
+## New items, code blocks and tabs
+
+- **Enter opens the new item**, because that is what was asked for. Shift+Enter keeps the old "type the next one" flow, and a per-device setting turns opening off. The desktop quick-capture window (Ctrl+Shift+Space) still only saves and hides.
+- **The + button saves an empty item first** and opens it, so the normal editor and auto-save are used. If it is closed while still empty, it is deleted for ever (not sent to the Trash).
+- **One code block per selection**: TipTap's own command makes one block per paragraph, so `src/lib/codeBlock.ts` replaces it. Lists are cut in two around the selected items. Selecting older, separate blocks and pressing Code block joins them.
+- **Tabs live beside the URL**: the address still says which item is shown; the tab store (saved on the device) keeps the others. The tab bar shows from two tabs up, so nothing changes if you don't use tabs. A normal click replaces the current tab; new items get their own tab when several are open.
+
+## Share links
+
+- **One item, one link**, for anyone who has it. The 192-bit token comes after the `#`, so it never reaches the web server's logs.
+- **Guests never touch the tables.** They can only call `get_shared_note` and `update_shared_note`, which check the token every time, return only the title, note, type and ticked state, and change only the title and note.
+- **Guest edits don't overwrite silently**: a save says which version it started from. If the item changed since, the guest chooses "Show their version" or "Replace it with mine". The owner's own devices keep the usual rule (most recent edit wins), so an owner's edit made before a guest's change arrives replaces it.
+- **No live cursors**: the guest page checks for changes every 10 seconds; the owner gets guest edits through the normal realtime sync.
+- **In the Trash, a link stops working**; restoring the item makes it work again. Stop sharing deletes the token; sharing again makes a new link.
+- **The owner's editor now shows incoming edits even while the cursor is in the note** (unless something typed is waiting to be saved). Before, they were ignored and the next key press overwrote them.

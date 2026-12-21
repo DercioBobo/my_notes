@@ -1,9 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { EditorContent, useEditor } from '@tiptap/vue-3'
-import StarterKit from '@tiptap/starter-kit'
-import { TaskItem, TaskList } from '@tiptap/extension-list'
-import { Placeholder } from '@tiptap/extensions'
 import {
   ArchiveRestore,
   Bell,
@@ -12,6 +9,7 @@ import {
   CircleCheck,
   Ellipsis,
   Pin,
+  Share2,
   StickyNote,
   X,
 } from '@lucide/vue'
@@ -19,7 +17,10 @@ import EditorToolbar from './EditorToolbar.vue'
 import RoundCheck from './RoundCheck.vue'
 import ReminderPicker from './ReminderPicker.vue'
 import { INBOX_ID, type ItemRecord } from '@/db/types'
-import { daysLeftInTrash, setBody, updateItem } from '@/db/repo'
+import { daysLeftInTrash, discardIfBlank, setBody, updateItem } from '@/db/repo'
+import { NOTE_ATTRS, noteExtensions, readBody, showBody } from '@/lib/editor'
+import { supabaseConfigured } from '@/sync/supabase'
+import { useSharesStore } from '@/stores/shares'
 import { relativeTime } from '@/lib/time'
 import { formatWhen } from '@/lib/when'
 import { useNow } from '@/composables/useNow'
@@ -36,6 +37,9 @@ const menu = useMenuStore()
 const actions = useItemActions()
 
 const ui = useUiStore()
+const shares = useSharesStore()
+shares.load()
+const share = computed(() => shares.byItem.get(props.item.id) ?? null)
 const now = useNow()
 const inTrash = computed(() => !!props.item.deletedAt)
 const isNote = computed(() => props.item.kind === 'note')
@@ -67,6 +71,24 @@ function setKind(kind: 'task' | 'note') {
 const listId = computed(() => data.effectiveListId(props.item))
 const list = computed(() => (listId.value === INBOX_ID ? null : data.listById.get(listId.value)))
 
+// ------------------------------------------------------------ own saves
+// While a save is on its way, the list can still report the version before it. Showing that one
+// would undo what was just typed, so anything older than our own last save is ignored.
+let saving = 0
+let savedAt = 0
+async function track(write: Promise<number | null>) {
+  saving++
+  try {
+    savedAt = Math.max(savedAt, (await write) ?? 0)
+  } catch (e) {
+    console.error(e)
+    ui.toast('Could not save. Please try again.')
+  } finally {
+    saving--
+    showIncoming()
+  }
+}
+
 // ------------------------------------------------------------ title (auto-save)
 const title = ref(props.item.title)
 const titleEl = ref<HTMLTextAreaElement | null>(null)
@@ -81,7 +103,7 @@ function flushTitle() {
   clearTimeout(titleTimer)
   titleTimer = undefined
   const value = title.value.replace(/\s*\n\s*/g, ' ')
-  if (value !== props.item.title) updateItem(props.item.id, { title: value })
+  if (value !== props.item.title) track(updateItem(props.item.id, { title: value }))
 }
 
 function autosize() {
@@ -108,27 +130,18 @@ let bodyTimer: ReturnType<typeof setTimeout> | undefined
 
 // Must be registered BEFORE useEditor(): Vue runs unmount hooks in order, and useEditor's
 // own hook destroys the editor. Saving first means the last keystrokes are never lost.
-onBeforeUnmount(() => flushAll())
+onBeforeUnmount(() => {
+  flushAll()
+  // Made with + and nothing written: leave no empty item behind. (Runs after the save above.)
+  if (ui.blankItems.delete(props.item.id)) discardIfBlank(props.item.id)
+})
 
 const editor = useEditor({
   content: props.item.body ?? '',
   editable: !props.item.deletedAt,
-  extensions: [
-    StarterKit.configure({
-      heading: { levels: [1, 2, 3] },
-      link: { openOnClick: false, autolink: true, defaultProtocol: 'https' },
-    }),
-    TaskList,
-    TaskItem.configure({ nested: true }),
-    Placeholder.configure({ placeholder: 'Write a note…' }),
-  ],
+  extensions: noteExtensions(),
   editorProps: {
-    attributes: {
-      class: 'prose-note min-h-[45vh] pb-24',
-      'aria-label': 'Note',
-      role: 'textbox',
-      'aria-multiline': 'true',
-    },
+    attributes: { ...NOTE_ATTRS, class: 'prose-note min-h-[45vh] pb-24' },
     handleKeyDown: (_view, event) => {
       if (event.key === 'Escape') {
         flushBody()
@@ -149,9 +162,8 @@ function flushBody() {
   const ed = editor.value
   if (!ed || bodyTimer === undefined) return
   bodyTimer = undefined
-  const body = ed.isEmpty ? null : ed.getJSON()
-  const text = ed.isEmpty ? '' : ed.getText({ blockSeparator: '\n' }).trim()
-  setBody(props.item.id, body, text)
+  const { body, text } = readBody(ed)
+  track(setBody(props.item.id, body, text))
 }
 
 /** Saves anything still waiting (closing the editor, switching item, hiding the app). */
@@ -160,22 +172,18 @@ function flushAll() {
   flushBody()
 }
 
-// A newer version arrived from another device: show it, unless you are typing here.
-watch(
-  () => props.item.updatedAt,
-  () => {
-    const ed = editor.value
-    if (ed && bodyTimer === undefined && !ed.isFocused) {
-      const incoming = JSON.stringify(props.item.body ?? null)
-      const current = JSON.stringify(ed.isEmpty ? null : ed.getJSON())
-      if (incoming !== current) ed.commands.setContent(props.item.body ?? '', { emitUpdate: false })
-    }
-    if (titleTimer === undefined && document.activeElement !== titleEl.value) {
-      title.value = props.item.title
-      nextTick(autosize)
-    }
-  },
-)
+// A newer version arrived (another device, or a guest with the share link): show it, unless
+// something typed here is still waiting to be saved. The cursor stays about where it was.
+function showIncoming() {
+  if (saving || props.item.updatedAt < savedAt) return
+  const ed = editor.value
+  if (ed && !ed.isDestroyed && bodyTimer === undefined) showBody(ed, props.item.body)
+  if (titleTimer === undefined && title.value !== props.item.title) {
+    title.value = props.item.title
+    nextTick(autosize)
+  }
+}
+watch(() => props.item.updatedAt, showIncoming)
 
 watch(inTrash, (t) => editor.value?.setEditable(!t))
 
@@ -189,6 +197,8 @@ onMounted(() => {
   window.addEventListener('pagehide', flushAll)
   // A new, empty item: start typing the title; otherwise the body.
   if (!props.item.title) titleEl.value?.focus()
+  else if (ui.focusBodyFor === props.item.id) editor.value?.commands.focus('end')
+  if (ui.focusBodyFor === props.item.id) ui.focusBodyFor = null
 })
 
 onBeforeUnmount(() => {
@@ -252,6 +262,17 @@ function close() {
           @click="actions.togglePin(item)"
         >
           <Pin :size="18" :fill="item.pinned ? 'currentColor' : 'none'" />
+        </button>
+        <button
+          v-if="supabaseConfigured"
+          type="button"
+          class="icon-btn"
+          :class="share ? 'text-accent hover:text-accent' : ''"
+          :aria-label="share ? 'Shared by link. Change sharing' : 'Share'"
+          :title="share ? (share.canEdit ? 'Shared: can edit' : 'Shared: can view') : 'Share'"
+          @click="(flushAll(), (ui.shareFor = item.id))"
+        >
+          <Share2 :size="18" />
         </button>
         <button type="button" class="icon-btn" aria-label="More actions" @click="openMore">
           <Ellipsis :size="18" />

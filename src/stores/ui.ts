@@ -22,6 +22,12 @@ export const useUiStore = defineStore('ui', () => {
   const openModals = ref(0)
   /** Item whose reminder picker should open in the editor (from the "Custom…" menu entry). */
   const reminderPickerFor = ref<string | null>(null)
+  /** Item whose note should take the cursor when it opens (just captured: the title is there). */
+  const focusBodyFor = ref<string | null>(null)
+  /** Made with +: removed again if closed while still empty. */
+  const blankItems = new Set<string>()
+  /** Item whose share dialog is open. */
+  const shareFor = ref<string | null>(null)
   /** Items picked for a bulk action (Ctrl/Shift+click, or Select mode on phones). */
   const marked = ref<string[]>([])
   /** Phones: tapping a row picks it instead of opening it. */
@@ -59,6 +65,9 @@ export const useUiStore = defineStore('ui', () => {
     toasts,
     openModals,
     reminderPickerFor,
+    focusBodyFor,
+    blankItems,
+    shareFor,
     marked,
     selectMode,
     markAnchor,

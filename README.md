@@ -25,6 +25,16 @@ Reminders also have a picker in the editor ("Remind me") and in the item menu (*
 
 ---
 
+**New items open right away.** Enter saves the line and opens the details, with the cursor in the note; **Esc** goes back to the capture bar. **Shift+Enter** saves without opening, to write several in a row (Settings → New items turns opening off). The round **+** button (or **C**) opens an empty item at once; if you write nothing, it leaves nothing behind.
+
+**Code**: select some lines and press **Code** or **Code block**: they become one block with a **Copy** button.
+
+**Tabs (computer only)**: middle-click an item, press **Shift+Enter** on it, or choose **Open in new tab** in its menu. **Alt+1–9** changes tab.
+
+**Share by link**: the share button in an open item makes a link for people without an account: **Can view** or **Can edit** (title and note only). **Stop sharing** ends the link at once. This needs Supabase; if you set it up before sharing existed, run `supabase/schema.sql` again (step 2.2).
+
+---
+
 ## Contents
 
 1. [Run it on this PC](#1-run-it-on-this-pc)
@@ -70,7 +80,7 @@ Do this once. It takes about 10 minutes.
 3. You should see "Success. No rows returned".
 
 This one script:
-- creates the `lists` and `items` tables,
+- creates the `lists`, `items` and `shares` (share links) tables,
 - adds the "most recent edit wins" rule,
 - turns on **Row Level Security** so only your user can read or write your rows (visitors who aren't signed in get nothing),
 - **turns on realtime** for both tables (so other devices update instantly).

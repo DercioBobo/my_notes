@@ -22,17 +22,22 @@ export function applyTheme(theme: Theme = readTheme()) {
 }
 
 const KIND_KEY = 'my-notes:capture-kind'
+const OPEN_KEY = 'my-notes:open-after-capture'
 
 export const useSettingsStore = defineStore('settings', () => {
   const theme = ref<Theme>(readTheme())
   /** What the capture bar makes when the text doesn't say: a task or a note. Per device. */
   const captureKind = ref<ItemKind>(localStorage.getItem(KIND_KEY) === 'note' ? 'note' : 'task')
 
+  /** Open an item right after it is captured, to add details. Per device. */
+  const openAfterCapture = ref(localStorage.getItem(OPEN_KEY) !== 'no')
+
   watch(theme, (t) => {
     localStorage.setItem(KEY, t)
     applyTheme(t)
   })
   watch(captureKind, (k) => localStorage.setItem(KIND_KEY, k))
+  watch(openAfterCapture, (on) => localStorage.setItem(OPEN_KEY, on ? 'yes' : 'no'))
 
   // Another window (the desktop quick-capture window) changed it.
   window.addEventListener('storage', (e) => {
@@ -43,5 +48,5 @@ export const useSettingsStore = defineStore('settings', () => {
     .matchMedia('(prefers-color-scheme: dark)')
     .addEventListener('change', () => applyTheme(theme.value))
 
-  return { theme, captureKind }
+  return { theme, captureKind, openAfterCapture }
 })

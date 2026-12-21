@@ -1,0 +1,69 @@
+import { useRoute, useRouter } from 'vue-router'
+import { createBlankItem } from '@/db/repo'
+import { INBOX_ID, type Scope } from '@/db/types'
+import { scopeFromRoute, scopeRoute } from '@/lib/routes'
+import { useDataStore } from '@/stores/data'
+import { useSettingsStore } from '@/stores/settings'
+import { useTabsStore } from '@/stores/tabs'
+import { useUiStore } from '@/stores/ui'
+import { TABS_QUERY } from '@/composables/useItemActions'
+
+/**
+ * iPhone shows the keyboard only when a field takes focus during the tap itself, and the editor
+ * opens a moment later. A hidden field holds the keyboard until then.
+ */
+function holdKeyboard() {
+  if (!window.matchMedia('(pointer: coarse)').matches) return
+  const el = document.createElement('input')
+  el.setAttribute('aria-hidden', 'true')
+  el.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px;pointer-events:none'
+  document.body.append(el)
+  el.focus({ preventScroll: true })
+  setTimeout(() => el.remove(), 1500)
+}
+
+/** New items that open in the editor straight away. */
+export function useNewItem() {
+  const route = useRoute()
+  const router = useRouter()
+  const data = useDataStore()
+  const settings = useSettingsStore()
+  const tabs = useTabsStore()
+  const ui = useUiStore()
+
+  /** Opens an item that was just saved. With several tabs open it gets its own tab. */
+  async function openCreated(id: string, scope: Scope, focus: 'title' | 'note', newTab = false) {
+    await data.whenItem(id)
+    if (focus === 'note') ui.focusBodyFor = id
+    const wide = window.matchMedia(TABS_QUERY).matches
+    if (wide && (newTab || tabs.ids.length > 1)) tabs.openNew(id)
+    ui.selectedId = id
+    await router.push(scopeRoute(scope, id))
+  }
+
+  /** The + button and the C key: an empty item, opened with the cursor in its title. */
+  async function createAndOpen(newTab = false) {
+    holdKeyboard()
+    const inList = route.name === 'list' || route.name === 'view'
+    let scope: Scope = inList ? scopeFromRoute(route) : { kind: 'list', id: INBOX_ID }
+    // New items don't belong in Completed or Trash.
+    if (scope.kind === 'view' && (scope.id === 'completed' || scope.id === 'trash')) {
+      scope = { kind: 'list', id: INBOX_ID }
+    }
+    const view = scope.kind === 'view' ? scope.id : null
+    try {
+      const item = await createBlankItem(
+        scope.kind === 'list' && data.listExists(scope.id) ? scope.id : INBOX_ID,
+        view === 'notes' ? 'note' : settings.captureKind,
+        view === 'pinned',
+      )
+      ui.blankItems.add(item.id)
+      await openCreated(item.id, scope, 'title', newTab)
+    } catch (e) {
+      console.error(e)
+      ui.toast('Could not save. Please try again.')
+    }
+  }
+
+  return { createAndOpen, openCreated }
+}

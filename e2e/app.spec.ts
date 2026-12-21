@@ -40,9 +40,9 @@ test('final test: capture "Test #movies", find it in Movies, tick it off, find i
   // 1. The cursor is already in the capture bar (desktop; phones need a tap first).
   const capture = await readyCapture(page, isMobile)
 
-  // 2. Capture. Enter saves and clears the bar for the next item.
+  // 2. Capture. Shift+Enter saves and clears the bar for the next item.
   await capture.fill('Test #movies')
-  await capture.press('Enter')
+  await capture.press('Shift+Enter')
   await expect(capture).toHaveValue('')
   await expect(capture).toBeFocused()
 
@@ -81,7 +81,7 @@ test('pin with "!", add a note with "//", and everything survives a reload', asy
   const capture = captureBar(page)
   await capture.click()
   await capture.fill('Call the bank ! // ask about the new card')
-  await capture.press('Enter')
+  await capture.press('Shift+Enter')
 
   const row = page.getByRole('list', { name: 'Inbox items' }).getByRole('listitem').first()
   await expect(row).toContainText('Call the bank')
@@ -105,7 +105,7 @@ test('delete moves to Trash, and Restore brings it back', async ({ page, isMobil
   const capture = captureBar(page)
   await capture.click()
   await capture.fill('Old idea')
-  await capture.press('Enter')
+  await capture.press('Shift+Enter')
 
   await page.getByText('Old idea').click()
   await page.getByRole('button', { name: 'More actions' }).click()
@@ -128,7 +128,7 @@ test('notes have no checkbox, and @time sets a reminder shown in Scheduled', asy
   await page.getByRole('button', { name: /New items are tasks/ }).click()
   await expect(capture).toHaveAccessibleName(/^New note in /)
   await capture.fill('Gift ideas')
-  await capture.press('Enter')
+  await capture.press('Shift+Enter')
   const inbox = page.getByRole('list', { name: 'Inbox items' })
   const note = inbox.getByRole('listitem').filter({ hasText: 'Gift ideas' })
   await expect(note.getByRole('img', { name: 'Note' })).toBeVisible()
@@ -137,7 +137,7 @@ test('notes have no checkbox, and @time sets a reminder shown in Scheduled', asy
   // "- " makes a task even while the switch says note; @time shows a preview before saving.
   await capture.fill('- Pay rent @tomorrow 9am')
   await expect(page.locator('[data-capture-when]:visible')).toContainText('Tomorrow')
-  await capture.press('Enter')
+  await capture.press('Shift+Enter')
   const task = inbox.getByRole('listitem').filter({ hasText: 'Pay rent' })
   await expect(task.getByRole('checkbox', { name: 'Mark Pay rent as done' })).toBeVisible()
   await expect(task).toContainText('Tomorrow')
@@ -148,7 +148,7 @@ test('notes have no checkbox, and @time sets a reminder shown in Scheduled', asy
   const chip = page.locator('[data-capture-type]:visible')
   await chip.getByRole('radio', { name: 'Task' }).click()
   await expect(chip.getByRole('radio', { name: 'Task' })).toHaveAttribute('aria-checked', 'true')
-  await capture.press('Enter')
+  await capture.press('Shift+Enter')
   await expect(
     inbox.getByRole('listitem').filter({ hasText: 'Quick thought' }).getByRole('checkbox'),
   ).toBeVisible()
@@ -183,7 +183,7 @@ test('select several items and act on them together', async ({ page, isMobile })
   await capture.click()
   for (const t of ['Milk', 'Bread', 'Eggs', 'Keep me']) {
     await capture.fill(t)
-    await capture.press('Enter')
+    await capture.press('Shift+Enter')
   }
   const rows = page.getByRole('list', { name: 'Inbox items' })
   await expect(rows.getByText('Keep me')).toBeVisible()
@@ -218,4 +218,112 @@ test('select several items and act on them together', async ({ page, isMobile })
   await expect(page.getByText('4 tasks done')).toBeVisible()
   await expect(page.getByText('Your inbox is clear')).toHaveCount(0)
   await expect(rows.getByRole('checkbox')).toHaveCount(0)
+})
+
+test('Enter saves and opens the details, ready to type the note', async ({ page, isMobile }) => {
+  await page.goto('/')
+  const capture = captureBar(page)
+  await capture.click()
+  await capture.fill('Trip to Maputo')
+  await capture.press('Enter')
+  await expect(page.locator('#item-title')).toHaveValue('Trip to Maputo')
+  const note = page.getByRole('textbox', { name: 'Note', exact: true })
+  await expect(note).toBeFocused()
+  await page.keyboard.type('Book the hotel')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('complementary', { name: 'Editor' })).toHaveCount(0)
+  await expect(page.getByRole('list', { name: 'Inbox items' })).toContainText('Book the hotel')
+  // On a computer, closing goes back to the capture bar for the next one.
+  // eslint-disable-next-line playwright/no-conditional-in-test, playwright/no-conditional-expect
+  if (!isMobile) await expect(capture).toBeFocused()
+
+  // The setting turns it off.
+  await page.goto('/settings')
+  await page.getByRole('checkbox', { name: /Open new items right away/ }).uncheck()
+  await page.goto('/')
+  await capture.click()
+  await capture.fill('Just save it')
+  await capture.press('Enter')
+  await expect(page.getByRole('list', { name: 'Inbox items' })).toContainText('Just save it')
+  await expect(page.getByRole('complementary', { name: 'Editor' })).toHaveCount(0)
+})
+
+test('the + button opens an empty item, and leaves nothing behind when unused', async ({ page }) => {
+  await page.goto('/')
+  const rows = page.getByRole('list', { name: 'Inbox items' }).getByRole('listitem')
+  const plus = page.getByRole('button', { name: 'New item', exact: true })
+  await plus.click()
+  await expect(page.locator('#item-title')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('complementary', { name: 'Editor' })).toHaveCount(0)
+  await expect(rows).toHaveCount(0)
+
+  await plus.click()
+  await expect(page.locator('#item-title')).toBeFocused()
+  await page.keyboard.type('Quick one')
+  await page.keyboard.press('Escape')
+  await expect(rows).toHaveCount(1)
+  await expect(rows).toContainText('Quick one')
+})
+
+test('several lines become one code block with a Copy button', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.goto('/')
+  const capture = captureBar(page)
+  await capture.click()
+  await capture.fill('Snippet')
+  await capture.press('Enter')
+  const note = page.getByRole('textbox', { name: 'Note', exact: true })
+  await expect(note).toBeFocused()
+  await page.keyboard.type('npm install')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('npm run dev')
+  await page.keyboard.press('Control+a')
+  await page.getByRole('button', { name: 'Code', exact: true }).click()
+  await expect(note.locator('pre')).toHaveCount(1)
+  await expect(note.locator('p code')).toHaveCount(0)
+  await note.locator('pre').hover()
+  await note.getByRole('button', { name: 'Copy code' }).click()
+  await expect(note.getByText('Copied')).toBeVisible()
+  // Windows gives the line break back as \r\n.
+  const copied = await page.evaluate(() => navigator.clipboard.readText())
+  expect(copied.split(/\r?\n/)).toEqual(['npm install', 'npm run dev'])
+})
+
+test('tabs: open several items, switch, change list, close', async ({ page, isMobile }) => {
+  // eslint-disable-next-line playwright/no-skipped-test
+  test.skip(isMobile, 'Tabs are only for computers')
+  await page.goto('/')
+  const capture = captureBar(page)
+  for (const t of ['Alpha', 'Beta', 'Gamma']) {
+    await capture.fill(t)
+    await capture.press('Shift+Enter')
+  }
+  const rows = page.getByRole('list', { name: 'Inbox items' })
+  const tabs = page.getByRole('navigation', { name: 'Open items' })
+  const title = page.locator('#item-title')
+  await rows.getByText('Alpha').click()
+  await expect(tabs).toHaveCount(0)
+  await rows.getByText('Beta').click({ button: 'middle' })
+  await rows.getByText('Gamma').click({ button: 'middle' })
+  await expect(tabs.getByRole('listitem')).toHaveCount(3)
+  await expect(title).toHaveValue('Gamma')
+  await page.keyboard.press('Alt+1')
+  await expect(title).toHaveValue('Alpha')
+
+  // Tabs stay when going to another list, and after a reload.
+  await page.getByRole('navigation', { name: 'Lists' }).getByRole('button', { name: /Notes/ }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Notes' })).toBeVisible()
+  await expect(tabs.getByRole('listitem')).toHaveCount(3)
+  await expect(title).toHaveValue('Alpha')
+  await page.reload()
+  await expect(tabs.getByRole('listitem')).toHaveCount(3)
+
+  // Deleting the open item shows the next tab; with one left there is no tab bar.
+  await page.getByRole('button', { name: 'More actions' }).click()
+  await page.getByRole('menuitem', { name: /Delete/ }).click()
+  await expect(title).toHaveValue('Beta')
+  await tabs.getByRole('button', { name: 'Close tab Gamma' }).click()
+  await expect(tabs).toHaveCount(0)
+  await expect(title).toHaveValue('Beta')
 })

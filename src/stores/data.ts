@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { liveQuery, type Subscription } from 'dexie'
 import { db } from '@/db/db'
 import { INBOX_ID, type ItemRecord, type ListRecord, type Scope, type ViewId } from '@/db/types'
@@ -63,6 +63,20 @@ export const useDataStore = defineStore('data', () => {
   const listById = computed(() => new Map(lists.value.map((l) => [l.id, l])))
   const items = computed(() => rawItems.value.filter((i) => !i.purged))
   const itemById = computed(() => new Map(items.value.map((i) => [i.id, i])))
+
+  /** Resolves once a just-saved item is in the read model (a moment after the write). */
+  function whenItem(id: string): Promise<void> {
+    return new Promise((resolve) => {
+      if (itemById.value.has(id)) return resolve()
+      const done = () => {
+        stopWatch()
+        clearTimeout(timer)
+        resolve()
+      }
+      const stopWatch = watch(itemById, (m) => m.has(id) && done(), { flush: 'sync' })
+      const timer = setTimeout(done, 2000)
+    })
+  }
 
   /** Items whose list was deleted on another device are shown in the Inbox. */
   function effectiveListId(item: ItemRecord): string {
@@ -167,6 +181,7 @@ export const useDataStore = defineStore('data', () => {
     itemById,
     counts,
     pendingCount,
+    whenItem,
     effectiveListId,
     listName,
     listExists,

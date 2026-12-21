@@ -6,7 +6,7 @@ const ui = useUiStore()
 
 <template>
   <div
-    class="pointer-events-none fixed inset-x-0 bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-[60] flex flex-col items-center gap-2 px-4"
+    class="pointer-events-none fixed inset-x-0 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-[60] flex flex-col items-center gap-2 px-4 md:bottom-5"
     role="status"
     aria-live="polite"
   >

@@ -14,6 +14,7 @@ import {
   Palette,
   Pencil,
   Pin,
+  Plus,
   Search,
   StickyNote,
   Trash2,
@@ -21,6 +22,8 @@ import {
 import CaptureBar from '@/components/CaptureBar.vue'
 import ItemRow from '@/components/ItemRow.vue'
 import ItemEditor from '@/components/ItemEditor.vue'
+import EditorTabs from '@/components/EditorTabs.vue'
+import ShareDialog from '@/components/ShareDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ListDialog from '@/components/ListDialog.vue'
 import BulkBar from '@/components/BulkBar.vue'
@@ -29,10 +32,14 @@ import { INBOX_ID, type ItemRecord } from '@/db/types'
 import { deleteList, emptyTrash, reorderItem, type CaptureResult } from '@/db/repo'
 import { VIEW_TITLES, useDataStore } from '@/stores/data'
 import { useUiStore } from '@/stores/ui'
+import { useSettingsStore } from '@/stores/settings'
+import { useTabsStore } from '@/stores/tabs'
 import { useMenuStore } from '@/stores/menu'
 import { itemIdFromRoute, scopeFromRoute, scopeRoute } from '@/lib/routes'
 import { isTyping } from '@/lib/platform'
-import { listColorVar, useItemActions } from '@/composables/useItemActions'
+import { TABS_QUERY, listColorVar, useItemActions } from '@/composables/useItemActions'
+import { useNewItem } from '@/composables/useNewItem'
+import { supabaseConfigured } from '@/sync/supabase'
 import { neighbours, useSortable } from '@/composables/useSortable'
 import { useMediaQuery } from '@/composables/useMediaQuery'
 
@@ -43,7 +50,10 @@ const ui = useUiStore()
 const menu = useMenuStore()
 const actions = useItemActions()
 const bulk = useBulkActions()
-const wide = useMediaQuery('(min-width: 1024px)')
+const settings = useSettingsStore()
+const tabs = useTabsStore()
+const { createAndOpen, openCreated } = useNewItem()
+const wide = useMediaQuery(TABS_QUERY)
 
 const scope = computed(() => scopeFromRoute(route))
 const itemId = computed(() => itemIdFromRoute(route))
@@ -96,6 +106,8 @@ watch(
 )
 
 // ------------------------------------------------------------ editor
+/** The open item was captured from the bar: closing it goes back there. */
+let backToCapture = false
 const openItem = computed(() => (itemId.value ? (data.itemById.get(itemId.value) ?? null) : null))
 
 watch(
@@ -111,12 +123,75 @@ function open(item: ItemRecord) {
   router.push(scopeRoute(scope.value, item.id))
 }
 
+/** Closes the open item. With several tabs, the next tab takes its place. */
 function closeEditor() {
-  router.replace(scopeRoute(scope.value))
+  const next = itemId.value ? tabs.close(itemId.value) : null
+  router.replace(scopeRoute(scope.value, wide.value ? next : null))
+  // Captured from the bar: go back to it for the next one (not on phones: no surprise keyboard).
+  if (!next && wide.value && backToCapture) ui.focusCapture()
+  backToCapture = false
+}
+
+// ------------------------------------------------------------ tabs (computer only)
+const showTabs = computed(() => wide.value && tabs.ids.length > 1)
+
+// The URL decides which item is open; the tabs follow it. Going to another list (no item in the
+// URL) keeps the tabs when there are several.
+watch(
+  itemId,
+  (id) => {
+    if (id) tabs.show(id)
+    else if (showTabs.value && tabs.active) router.replace(scopeRoute(scope.value, tabs.active))
+    else tabs.clear()
+  },
+  { immediate: true },
+)
+// Items deleted for ever, here or on another device.
+watch(
+  () => data.itemById,
+  (m) => {
+    if (data.ready) tabs.prune((id) => m.has(id))
+  },
+  { immediate: true },
+)
+
+function goToTab(id: string | undefined) {
+  if (!id || id === itemId.value) return
+  ui.selectedId = id
+  router.push(scopeRoute(scope.value, id))
+}
+
+function closeTab(id: string) {
+  if (id === itemId.value) closeEditor()
+  else tabs.close(id)
+}
+
+function openInTab(item: ItemRecord) {
+  if (wide.value) actions.openInNewTab(item)
+  else open(item)
+}
+
+/** Alt+1–9, and Ctrl+Tab in the desktop app (browsers keep Ctrl+Tab for themselves). */
+function tabKey(e: KeyboardEvent) {
+  if (!showTabs.value || ui.openModals > 0) return
+  const digit = /^Digit([1-9])$/.exec(e.code)?.[1]
+  if (digit && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+    e.preventDefault()
+    goToTab(tabs.ids[Number(digit) - 1])
+  } else if (e.key === 'Tab' && e.ctrlKey) {
+    e.preventDefault()
+    const n = tabs.ids.length
+    const i = tabs.ids.indexOf(itemId.value ?? '')
+    goToTab(tabs.ids[(i + (e.shiftKey ? -1 : 1) + n) % n])
+  }
 }
 
 // ------------------------------------------------------------ capture
-function onSaved(result: CaptureResult) {
+function onSaved(result: CaptureResult, stay: boolean) {
+  if (settings.openAfterCapture && !stay) {
+    backToCapture = true
+    openCreated(result.item.id, scope.value, 'note')
+  }
   ui.selectedId = result.item.id
   const s = scope.value
   const visibleHere =
@@ -388,7 +463,8 @@ function onKeydown(e: KeyboardEvent) {
     case 'o':
       if (item) {
         e.preventDefault()
-        open(item)
+        if (e.shiftKey) openInTab(item)
+        else open(item)
       }
       break
     case 'x':
@@ -440,10 +516,12 @@ function onSelectFirst() {
 
 onMounted(() => {
   window.addEventListener('keydown', onKeydown)
+  window.addEventListener('keydown', tabKey, true)
   window.addEventListener('mynotes:select-first', onSelectFirst)
 })
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('keydown', tabKey, true)
   window.removeEventListener('mynotes:select-first', onSelectFirst)
 })
 
@@ -461,7 +539,7 @@ onBeforeUnmount(() => ui.clearMarked())
 
 <template>
   <div class="flex h-full min-w-0">
-    <section class="flex min-w-0 flex-1 flex-col bg-surface" :aria-label="title">
+    <section class="relative flex min-w-0 flex-1 flex-col bg-surface" :aria-label="title">
       <header
         class="flex items-center gap-2 px-4 pt-[max(1rem,env(safe-area-inset-top))] md:px-8 md:pt-7"
       >
@@ -541,6 +619,7 @@ onBeforeUnmount(() => ui.clearMarked())
               :marked="markedSet.has(item.id)"
               :selecting="selecting"
               @open="(e) => onRowClick(item, e)"
+              @open-tab="openInTab(item)"
               @mark="toggleMark(item)"
             />
           </ul>
@@ -579,12 +658,25 @@ onBeforeUnmount(() => ui.clearMarked())
                 :marked="markedSet.has(item.id)"
                 :selecting="selecting"
                 @open="(e) => onRowClick(item, e)"
+                @open-tab="openInTab(item)"
                 @mark="toggleMark(item)"
               />
             </ul>
           </section>
         </template>
       </div>
+
+      <button
+        v-if="!selecting"
+        type="button"
+        class="absolute right-5 bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-20 flex size-14 items-center justify-center rounded-full bg-accent text-on-accent shadow-lg shadow-black/20 transition-[filter,scale] duration-150 hover:brightness-110 active:scale-95 md:right-6 md:bottom-6"
+        aria-label="New item"
+        title="New item (C)"
+        data-new-item
+        @click="createAndOpen()"
+      >
+        <Plus :size="26" />
+      </button>
     </section>
 
     <Transition :name="wide ? '' : 'slide'">
@@ -593,7 +685,19 @@ onBeforeUnmount(() => ui.clearMarked())
         class="fixed inset-0 z-40 flex flex-col bg-surface md:left-auto md:w-[480px] md:border-l md:border-line md:shadow-2xl lg:static lg:z-auto lg:w-[min(46%,620px)] lg:shadow-none"
         aria-label="Editor"
       >
-        <ItemEditor :key="openItem.id" :item="openItem" @close="closeEditor" />
+        <EditorTabs
+          v-if="showTabs"
+          :active-id="openItem.id"
+          @go="goToTab"
+          @close="closeTab"
+          @new="createAndOpen(true)"
+        />
+        <ItemEditor
+          :key="openItem.id"
+          class="flex-1"
+          :item="openItem"
+          @close="closeEditor"
+        />
       </aside>
     </Transition>
 
@@ -606,6 +710,7 @@ onBeforeUnmount(() => ui.clearMarked())
       />
     </Transition>
 
+    <ShareDialog v-if="supabaseConfigured" />
     <ListDialog :open="dialogOpen" :list="list" @close="dialogOpen = false" />
   </div>
 </template>

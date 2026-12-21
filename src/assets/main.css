@@ -205,6 +205,23 @@
 .prose-note pre code {
   @apply bg-transparent p-0;
 }
+.prose-note .code-block {
+  @apply relative;
+}
+.prose-note .code-block pre {
+  @apply pr-20;
+}
+.prose-note .code-copy {
+  @apply absolute top-1.5 right-1.5 flex h-7 items-center gap-1 rounded-lg border border-line bg-surface px-2 font-sans text-[12px] font-medium text-muted opacity-0 transition-[opacity,color] select-none hover:text-ink focus-visible:opacity-100;
+}
+.prose-note .code-block:hover .code-copy {
+  @apply opacity-100;
+}
+@media (hover: none) {
+  .prose-note .code-copy {
+    @apply opacity-100;
+  }
+}
 .prose-note blockquote {
   @apply border-l-3 border-line pl-3 text-muted;
 }

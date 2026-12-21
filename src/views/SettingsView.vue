@@ -256,6 +256,24 @@ async function toggleAutostart() {
         </div>
       </section>
 
+      <!-- New items -->
+      <section class="card">
+        <h2 class="card-title">New items</h2>
+        <label class="row cursor-pointer">
+          <span>
+            <span class="block font-medium">Open new items right away</span>
+            <span class="block text-[13px] text-muted">
+              Enter saves and opens the details. Shift+Enter saves and lets you type the next one.
+            </span>
+          </span>
+          <input
+            v-model="settings.openAfterCapture"
+            type="checkbox"
+            class="size-5 shrink-0 accent-(--accent)"
+          />
+        </label>
+      </section>
+
       <!-- Reminders -->
       <section class="card">
         <h2 class="card-title">Reminders</h2>
