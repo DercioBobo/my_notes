@@ -5,6 +5,7 @@
 //! - Ctrl+Shift+Space anywhere in Windows toggles a small, centred quick-capture window.
 //! - Optional start with Windows (autostart plugin); then the app starts hidden in the tray.
 //! - A second launch just brings the running app to the front (single instance).
+//! - Updates itself from https://dbnotes-app.vercel.app/updates/latest.json (signed).
 
 use tauri::{
     AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent,
@@ -49,7 +50,10 @@ pub fn run() {
                 tauri_plugin_autostart::MacosLauncher::LaunchAgent,
                 Some(vec![MINIMIZED_FLAG]),
             ))
-            .plugin(tauri_plugin_global_shortcut::Builder::new().build());
+            .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+            // Updates: checked and installed from the web app (src/lib/appUpdate.ts).
+            .plugin(tauri_plugin_updater::Builder::new().build())
+            .plugin(tauri_plugin_process::init());
     }
 
     // Reminder notifications (Windows toast).

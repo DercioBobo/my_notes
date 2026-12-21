@@ -153,13 +153,13 @@ The live version is on **Vercel**: <https://dbnotes-app.vercel.app>
 
 The Vercel project is `my-notes`. Its only address is `dbnotes-app.vercel.app`. The two Supabase values from section 3 (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`) are already saved in the project's **Settings → Environment Variables**. `vercel.json` handles page refresh on any path, caching and security headers (the same job `.htaccess` does on cPanel).
 
-To publish a new version from this folder:
+To publish a new version of the website from this folder:
 
 ```powershell
-npx vercel deploy --prod
+npm run deploy
 ```
 
-It builds on Vercel and updates <https://dbnotes-app.vercel.app> when ready. The first time on a new PC, run `npx vercel login` and `npx vercel link --project my-notes` first. If you change the Supabase values, change them in Vercel too and deploy again.
+It uploads this folder (`.vercelignore` leaves out secrets and build folders) and Vercel builds it, adding the desktop app's latest update from `releases/updates/` (see section 6) under `/updates/`. `npx vercel deploy --prod` does the same. Deploy from this PC (or wherever `releases/updates/` is): from a copy without it, the site has no desktop update until the next release. The first time on a new PC, run `npx vercel login` and `npx vercel link --project my-notes` first. If you change the Supabase values, change them in Vercel too and deploy again.
 
 ### Alternative: a cPanel subdomain
 
@@ -227,8 +227,8 @@ npm run tauri build
 
 The first build takes 5–15 minutes. You get:
 
-- the installer: `src-tauri\target\release\bundle\nsis\My Notes_1.0.0_x64-setup.exe` (installs for your user only, no admin needed)
-- the plain program: `src-tauri\target\release\my-notes.exe`
+- the installer: `src-tauri\target\release\bundle\nsis\My Notes_<version>_x64-setup.exe` (installs for your user only, no admin needed). **Use this one.**
+- the plain program: `src-tauri\target\release\my-notes.exe`. A by-product of the build: it runs without installing, but don't keep it open or pinned, because the next build has to replace it.
 
 Run the installer. Then:
 - **Tray**: My Notes sits in the tray (click the `^` arrow near the clock if it's hidden). Left-click opens it; right-click shows Open / Quick capture / Quit.
@@ -237,6 +237,20 @@ Run the installer. Then:
 - **Start with Windows**: open Settings in the app and turn on *Start with Windows*. It then starts quietly in the tray.
 
 To try the desktop app without building an installer: `npm run tauri dev`.
+
+### Updates (automatic)
+
+The installed app checks <https://dbnotes-app.vercel.app/updates/latest.json> 15 seconds after it starts and every 6 hours. A newer version downloads in the background, then a message offers **Restart**. Settings → Desktop → **Updates** shows the version and has **Check for updates**. Each update is signed, and the app installs only updates signed with your key.
+
+To release a new version (builds, signs, uploads, deploys the website):
+
+```powershell
+npm run release -- 1.2.0 "What changed"
+```
+
+Then commit the version change. The version must be higher than the last one.
+
+**The signing key** is `C:\Users\Dercio Bobo\.tauri\my-notes.key` (its public half is in `src-tauri/tauri.conf.json`). It is not in the project. **Keep a copy somewhere safe** (a password manager or a USB stick): without it, installed apps can't be updated any more; you would need a new key and a manual reinstall on every PC. Never share it or commit it.
 
 > Windows may show "Windows protected your PC" for an unsigned app you built yourself. Click **More info → Run anyway**.
 
@@ -261,7 +275,9 @@ To try the desktop app without building an installer: `npm run tauri dev`.
 | `npm test` | Unit tests (Vitest) |
 | `npm run test:e2e` | End-to-end tests (Playwright, local-only mode). Run `npx playwright install chromium` once first |
 | `npm run tauri dev` | Run the desktop app in development |
-| `npm run tauri build` | Build the Windows installer and .exe |
+| `npm run tauri build` | Build the Windows installer and .exe (unsigned: no auto-update files) |
+| `npm run release -- 1.2.0 "notes"` | Release a desktop update: version, signed build, upload, deploy |
+| `npm run deploy` | Deploy the website (keeps the desktop update files) |
 | `npm run icons` | Re-create all icons from `scripts/make-icons.mjs` (then `npx tauri icon src-tauri/app-icon.png`) |
 
 Project notes: [`DECISIONS.md`](DECISIONS.md) explains the choices made, and [`PROGRESS.md`](PROGRESS.md) lists what is done, known problems and next steps.

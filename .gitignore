@@ -52,3 +52,6 @@ playwright-report/
 
 .vercel
 .env*
+
+# Desktop update files (made by npm run release, served by npm run deploy)
+releases/

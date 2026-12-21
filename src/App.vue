@@ -15,6 +15,7 @@ import { syncEngine } from '@/sync/engine'
 import { supabaseConfigured } from '@/sync/supabase'
 import { useGlobalShortcuts } from '@/composables/useGlobalShortcuts'
 import { useReminders } from '@/composables/useReminders'
+import { useAppUpdate } from '@/composables/useAppUpdate'
 
 const data = useDataStore()
 const ui = useUiStore()
@@ -23,6 +24,7 @@ const sync = useSyncStore()
 const route = useRoute()
 useGlobalShortcuts()
 useReminders()
+useAppUpdate()
 
 sync.enabled = supabaseConfigured
 

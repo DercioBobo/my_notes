@@ -1,6 +1,6 @@
 {
   "name": "my-notes",
-  "version": "0.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -18,7 +18,9 @@
     "test": "vitest run",
     "check": "npm run lint && npm run type-check && npm run test && npm run build-only",
     "tauri": "tauri",
-    "icons": "node scripts/make-icons.mjs"
+    "icons": "node scripts/make-icons.mjs",
+    "deploy": "node scripts/deploy.mjs",
+    "release": "node scripts/release.mjs"
   },
   "dependencies": {
     "@lucide/vue": "^1.94.0",
@@ -27,6 +29,8 @@
     "@tauri-apps/plugin-autostart": "^2.7.0",
     "@tauri-apps/plugin-global-shortcut": "^2.4.1",
     "@tauri-apps/plugin-notification": "^2.8.1",
+    "@tauri-apps/plugin-process": "^2.4.0",
+    "@tauri-apps/plugin-updater": "^2.14.1",
     "@tiptap/extension-link": "^3.35.3",
     "@tiptap/extension-list": "^3.35.3",
     "@tiptap/extensions": "^3.35.3",

@@ -23,6 +23,13 @@ import { db } from '@/db/db'
 import { backupFileName, exportAll, importBackup } from '@/db/backup'
 import { isTauri } from '@/lib/platform'
 import {
+  appVersion,
+  canUpdate,
+  checkForUpdate,
+  installAndRestart,
+  updateState,
+} from '@/lib/appUpdate'
+import {
   notifyPermission,
   requestNotifyPermission,
   showNotification,
@@ -58,9 +65,7 @@ const totals = computed(() => ({
 }))
 
 // ------------------------------------------------------------ sync
-const lastSynced = computed(() =>
-  sync.lastSyncedAt ? relativeTime(sync.lastSyncedAt) : 'Not yet',
-)
+const lastSynced = computed(() => (sync.lastSyncedAt ? relativeTime(sync.lastSyncedAt) : 'Not yet'))
 
 async function syncNow() {
   await syncEngine.syncNow()
@@ -205,7 +210,9 @@ async function toggleAutostart() {
 
 <template>
   <div class="h-full overflow-y-auto">
-    <div class="mx-auto max-w-2xl px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-16 md:px-8 md:pt-7">
+    <div
+      class="mx-auto max-w-2xl px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-16 md:px-8 md:pt-7"
+    >
       <header class="mb-6 flex items-center gap-2">
         <button
           type="button"
@@ -237,7 +244,11 @@ async function toggleAutostart() {
             role="radio"
             :aria-checked="settings.theme === t.id"
             class="flex h-9 flex-1 items-center justify-center gap-2 rounded-lg text-[14px] font-medium transition-all"
-            :class="settings.theme === t.id ? 'bg-surface text-ink shadow-sm dark:bg-raised' : 'text-muted hover:text-ink'"
+            :class="
+              settings.theme === t.id
+                ? 'bg-surface text-ink shadow-sm dark:bg-raised'
+                : 'text-muted hover:text-ink'
+            "
             @click="settings.theme = t.id"
           >
             <component :is="t.icon" :size="15" /> {{ t.label }}
@@ -252,9 +263,18 @@ async function toggleAutostart() {
           <span>
             <span class="block font-medium">Notifications on this device</span>
             <span class="block text-[13px] text-muted">
-              <template v-if="notify === 'granted'">On. Reminders pop up while My Notes is open{{ isTauri ? ' or in the tray' : '' }}.</template>
-              <template v-else-if="notify === 'denied'">Blocked. Allow notifications for this site in the browser settings.</template>
-              <template v-else-if="notify === 'unsupported'">Not available here. Reminders show inside the app and in red when overdue.</template>
+              <template v-if="notify === 'granted'"
+                >On. Reminders pop up while My Notes is open{{
+                  isTauri ? ' or in the tray' : ''
+                }}.</template
+              >
+              <template v-else-if="notify === 'denied'"
+                >Blocked. Allow notifications for this site in the browser settings.</template
+              >
+              <template v-else-if="notify === 'unsupported'"
+                >Not available here. Reminders show inside the app and in red when
+                overdue.</template
+              >
               <template v-else>Off. Reminders show inside the app only.</template>
             </span>
           </span>
@@ -306,7 +326,11 @@ async function toggleAutostart() {
               <RefreshCw :size="14" :class="{ 'animate-spin': sync.syncing }" /> Sync now
             </button>
           </div>
-          <p v-if="sync.error" class="mt-2 rounded-xl bg-danger/10 px-3 py-2 text-[13px] text-danger" role="alert">
+          <p
+            v-if="sync.error"
+            class="mt-2 rounded-xl bg-danger/10 px-3 py-2 text-[13px] text-danger"
+            role="alert"
+          >
             {{ sync.error }}
           </p>
           <div class="row mt-3 border-t border-line pt-3">
@@ -352,7 +376,11 @@ async function toggleAutostart() {
                 class="field mb-4"
                 autofocus
               />
-              <NewPasswordFields v-model:password="pwNew" v-model:repeat="pwRepeat" id-prefix="change" />
+              <NewPasswordFields
+                v-model:password="pwNew"
+                v-model:repeat="pwRepeat"
+                id-prefix="change"
+              />
               <p
                 v-if="pwError"
                 class="mt-3 rounded-xl bg-danger/10 px-3 py-2 text-[13px] text-danger"
@@ -398,9 +426,9 @@ async function toggleAutostart() {
       <section class="card">
         <h2 class="card-title">Your data</h2>
         <p class="mb-3 text-[14px] text-muted">
-          {{ totals.items }} item{{ totals.items === 1 ? '' : 's' }} in {{ totals.lists }}
-          list{{ totals.lists === 1 ? '' : 's' }}. Export a backup file now and then,
-          or before switching devices.
+          {{ totals.items }} item{{ totals.items === 1 ? '' : 's' }} in {{ totals.lists }} list{{
+            totals.lists === 1 ? '' : 's'
+          }}. Export a backup file now and then, or before switching devices.
         </p>
         <div class="flex flex-wrap gap-2">
           <button type="button" class="btn-plain" @click="doExport">
@@ -430,7 +458,9 @@ async function toggleAutostart() {
         <label class="row cursor-pointer">
           <span>
             <span class="block font-medium">Start with Windows</span>
-            <span class="block text-[13px] text-muted">Opens quietly in the tray when you log in.</span>
+            <span class="block text-[13px] text-muted"
+              >Opens quietly in the tray when you log in.</span
+            >
           </span>
           <input
             type="checkbox"
@@ -442,9 +472,54 @@ async function toggleAutostart() {
           />
         </label>
         <p class="mt-3 border-t border-line pt-3 text-[14px] text-muted">
-          Press <kbd class="kbd">Ctrl</kbd> <kbd class="kbd">Shift</kbd> <kbd class="kbd">Space</kbd>
+          Press <kbd class="kbd">Ctrl</kbd> <kbd class="kbd">Shift</kbd>
+          <kbd class="kbd">Space</kbd>
           anywhere in Windows for quick capture. Closing the window keeps My Notes in the tray.
         </p>
+        <div class="mt-3 flex flex-wrap items-center gap-3 border-t border-line pt-3" data-updates>
+          <span class="flex-1 text-[14px]">
+            <span class="block font-medium">Updates</span>
+            <span class="block text-[13px] text-muted" role="status">
+              <template v-if="!canUpdate"
+                >Version {{ appVersion }} (updates only in the installed app).</template
+              >
+              <template v-else-if="updateState.kind === 'checking'">Checking…</template>
+              <template v-else-if="updateState.kind === 'downloading'"
+                >Downloading {{ updateState.version
+                }}{{ updateState.percent !== null ? ` (${updateState.percent}%)` : '' }}…</template
+              >
+              <template v-else-if="updateState.kind === 'ready'"
+                >Version {{ updateState.version }} is ready. Restart to use it.</template
+              >
+              <template v-else-if="updateState.kind === 'error'">{{
+                updateState.message
+              }}</template>
+              <template v-else-if="updateState.kind === 'none'"
+                >You have the latest version ({{ appVersion }}).</template
+              >
+              <template v-else
+                >Version {{ appVersion }}. Checked on start and every 6 hours.</template
+              >
+            </span>
+          </span>
+          <button
+            v-if="updateState.kind === 'ready'"
+            type="button"
+            class="btn-primary h-9 px-4 text-[14px]"
+            @click="installAndRestart()"
+          >
+            Restart now
+          </button>
+          <button
+            v-else-if="canUpdate"
+            type="button"
+            class="btn-plain"
+            :disabled="updateState.kind === 'checking' || updateState.kind === 'downloading'"
+            @click="checkForUpdate()"
+          >
+            Check for updates
+          </button>
+        </div>
       </section>
 
       <!-- Help -->
@@ -453,7 +528,9 @@ async function toggleAutostart() {
         <button type="button" class="btn-plain" @click="ui.cheatSheetOpen = true">
           <Keyboard :size="15" /> Keyboard shortcuts
         </button>
-        <p class="mt-4 text-[12px] text-faint">My Notes · version 1.0 · items in the Trash are deleted after 30 days.</p>
+        <p class="mt-4 text-[12px] text-faint">
+          My Notes · version {{ appVersion }} · items in the Trash are deleted after 30 days.
+        </p>
       </section>
     </div>
   </div>

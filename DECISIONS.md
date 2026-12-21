@@ -94,3 +94,11 @@ Choices made while building, where the brief left room. Each one picks the simpl
 - **The reset link is read once at start-up** (`src/lib/recovery.ts`) and removed from the address bar. The tokens are only used when you press "Set new password", so reloading the page doesn't waste the link.
 - **One account per device**: a reset link (or request) for an email other than the one this device is signed in with is refused, so two accounts' notes never mix.
 - **Minimum 8 characters**, in the app and in Supabase.
+
+## Desktop updates
+
+- **Tauri updater**, signed with a key kept outside the project (`~/.tauri/my-notes.key`). The app only installs updates whose signature matches the public key built into it.
+- **Hosted on the website** (`/updates/latest.json` and the installer), not GitHub Releases: the code isn't on GitHub yet and there is no GitHub CLI here, and the website is already deployed from this PC. `releases/updates/` is gitignored but uploaded by `vercel deploy` (`.vercelignore` lists what to leave out, secrets included), and Vercel's build copies it into `dist/updates` after `vite build`. So the installer is never committed to git and never ends up inside the next desktop build. (`vercel build` locally was tried first: it needs symlink rights Windows doesn't give by default.)
+- **Only the latest version is offered.** Every older version updates straight to it.
+- **Download in the background, restart when you choose**: the message stays 60 seconds, and Settings keeps a **Restart now** button. Installing uses the passive installer (a small progress window, no questions).
+- **One version number** in package.json, tauri.conf.json and Cargo.toml; `npm run release` sets all three. Settings shows it.

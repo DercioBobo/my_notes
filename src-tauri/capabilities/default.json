@@ -2,7 +2,10 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Permissions for the main window and the quick-capture window",
-  "windows": ["main", "capture"],
+  "windows": [
+    "main",
+    "capture"
+  ],
   "permissions": [
     "core:default",
     "core:window:allow-hide",
@@ -11,6 +14,8 @@
     "autostart:allow-enable",
     "autostart:allow-disable",
     "autostart:allow-is-enabled",
-    "notification:default"
+    "notification:default",
+    "updater:default",
+    "process:allow-restart"
   ]
 }

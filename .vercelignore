@@ -1,0 +1,23 @@
+# What `vercel deploy` must NOT upload. (With this file present Vercel ignores .gitignore,
+# so the secrets are listed here again.) releases/ IS uploaded on purpose: the build copies
+# releases/updates/ into the site for the desktop app's automatic updates.
+
+# Secrets
+.env
+.env.*
+!.env.example
+.supabase-token
+.vercel
+
+# Big or local-only folders
+node_modules
+dist
+src-tauri/target
+src-tauri/gen
+test-results
+playwright-report
+coverage
+.idea
+.vscode
+.git
+*.log

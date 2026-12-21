@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "My Notes",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "identifier": "com.mynotes.desktop",
   "build": {
     "frontendDist": "../dist",
@@ -29,7 +29,9 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
+    "targets": [
+      "nsis"
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -41,6 +43,18 @@
     "windows": {
       "nsis": {
         "installMode": "currentUser"
+      }
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDREOTZFM0NBRThFMDc4RDkKUldUWmVPRG95dU9XVFJxK1Q2Mzg0MWpiWTdSa3d1d1ZiNnRybFdXNWlxcm1WcUpQVWp5S3BJNDcK",
+      "endpoints": [
+        "https://dbnotes-app.vercel.app/updates/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
       }
     }
   }
