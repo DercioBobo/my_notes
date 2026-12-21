@@ -14,6 +14,7 @@ const groups: { title: string; rows: [string[], string][] }[] = [
       [['N'], 'New item (jump to capture bar)'],
       [['/'], 'New item (jump to capture bar)'],
       [['C'], 'New empty item, opened (the + button)'],
+      [[modKey, '\\'], 'Hide or show the sidebar'],
       [[modKey, ','], 'Settings'],
       [['?'], 'Show these shortcuts'],
     ],

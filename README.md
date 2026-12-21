@@ -31,6 +31,8 @@ Reminders also have a picker in the editor ("Remind me") and in the item menu (*
 
 **Tabs (computer only)**: middle-click an item, press **Shift+Enter** on it, or choose **Open in new tab** in its menu. **Alt+1–9** changes tab.
 
+**Make room (computer only)**: drag the line between the list and the open item (double-click it to reset). The button at the top of the sidebar, or **Ctrl+\**, hides and shows the sidebar. Both are remembered on the device.
+
 **Share by link**: the share button in an open item makes a link for people without an account: **Can view** or **Can edit** (title and note only). **Stop sharing** ends the link at once. This needs Supabase; if you set it up before sharing existed, run `supabase/schema.sql` again (step 2.2).
 
 ---

@@ -13,6 +13,7 @@ import {
   LogIn,
   LogOut,
   Menu,
+  PanelLeftOpen,
   Monitor,
   Moon,
   RefreshCw,
@@ -21,7 +22,7 @@ import {
 } from '@lucide/vue'
 import { db } from '@/db/db'
 import { backupFileName, exportAll, importBackup } from '@/db/backup'
-import { isTauri } from '@/lib/platform'
+import { isTauri, modKey } from '@/lib/platform'
 import {
   appVersion,
   canUpdate,
@@ -221,6 +222,16 @@ async function toggleAutostart() {
           @click="ui.sidebarOpen = true"
         >
           <Menu :size="20" />
+        </button>
+        <button
+          v-if="settings.sidebarHidden"
+          type="button"
+          class="icon-btn -ml-2 hidden md:inline-flex"
+          aria-label="Show sidebar"
+          :title="`Show sidebar (${modKey}+\\)`"
+          @click="settings.sidebarHidden = false"
+        >
+          <PanelLeftOpen :size="20" />
         </button>
         <button
           type="button"

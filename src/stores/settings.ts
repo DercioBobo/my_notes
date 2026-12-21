@@ -23,6 +23,13 @@ export function applyTheme(theme: Theme = readTheme()) {
 
 const KIND_KEY = 'my-notes:capture-kind'
 const OPEN_KEY = 'my-notes:open-after-capture'
+const SIDEBAR_KEY = 'my-notes:sidebar-hidden'
+const EDITOR_KEY = 'my-notes:editor-width'
+
+function readEditorWidth(): number | null {
+  const v = Number(localStorage.getItem(EDITOR_KEY))
+  return v > 0 && v < 100 ? v : null
+}
 
 export const useSettingsStore = defineStore('settings', () => {
   const theme = ref<Theme>(readTheme())
@@ -32,12 +39,23 @@ export const useSettingsStore = defineStore('settings', () => {
   /** Open an item right after it is captured, to add details. Per device. */
   const openAfterCapture = ref(localStorage.getItem(OPEN_KEY) !== 'no')
 
+  /** Computer: the sidebar is collapsed. Per device. */
+  const sidebarHidden = ref(localStorage.getItem(SIDEBAR_KEY) === 'yes')
+  /** Computer: width of the open item, in % of the list and item together. Null: automatic. */
+  const editorWidth = ref<number | null>(readEditorWidth())
+
   watch(theme, (t) => {
     localStorage.setItem(KEY, t)
     applyTheme(t)
   })
   watch(captureKind, (k) => localStorage.setItem(KIND_KEY, k))
   watch(openAfterCapture, (on) => localStorage.setItem(OPEN_KEY, on ? 'yes' : 'no'))
+
+  watch(sidebarHidden, (on) => localStorage.setItem(SIDEBAR_KEY, on ? 'yes' : 'no'))
+  watch(editorWidth, (w) => {
+    if (w === null) localStorage.removeItem(EDITOR_KEY)
+    else localStorage.setItem(EDITOR_KEY, w.toFixed(2))
+  })
 
   // Another window (the desktop quick-capture window) changed it.
   window.addEventListener('storage', (e) => {
@@ -48,5 +66,5 @@ export const useSettingsStore = defineStore('settings', () => {
     .matchMedia('(prefers-color-scheme: dark)')
     .addEventListener('change', () => applyTheme(theme.value))
 
-  return { theme, captureKind, openAfterCapture }
+  return { theme, captureKind, openAfterCapture, sidebarHidden, editorWidth }
 })

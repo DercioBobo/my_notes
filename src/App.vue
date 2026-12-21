@@ -8,6 +8,7 @@ import SearchDialog from '@/components/SearchDialog.vue'
 import CheatSheet from '@/components/CheatSheet.vue'
 import { useDataStore } from '@/stores/data'
 import { useUiStore } from '@/stores/ui'
+import { useSettingsStore } from '@/stores/settings'
 import { useAuthStore } from '@/stores/auth'
 import { useSyncStore } from '@/stores/sync'
 import { purgeExpiredTrash } from '@/db/repo'
@@ -19,6 +20,7 @@ import { useAppUpdate } from '@/composables/useAppUpdate'
 
 const data = useDataStore()
 const ui = useUiStore()
+const settings = useSettingsStore()
 const auth = useAuthStore()
 const sync = useSyncStore()
 const route = useRoute()
@@ -57,7 +59,7 @@ watch(
   <RouterView v-if="route.meta.public" />
   <div v-else class="flex h-full overflow-hidden">
     <!-- Sidebar: floating glass panel on larger screens -->
-    <aside class="hidden w-[280px] shrink-0 p-2 pr-0 md:block">
+    <aside v-if="!settings.sidebarHidden" class="hidden w-[280px] shrink-0 p-2 pr-0 md:block">
       <div class="glass h-full overflow-hidden rounded-[22px]">
         <AppSidebar />
       </div>

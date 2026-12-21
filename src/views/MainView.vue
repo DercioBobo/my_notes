@@ -12,6 +12,7 @@ import {
   ListChecks,
   Menu,
   Palette,
+  PanelLeftOpen,
   Pencil,
   Pin,
   Plus,
@@ -22,6 +23,7 @@ import {
 import CaptureBar from '@/components/CaptureBar.vue'
 import ItemRow from '@/components/ItemRow.vue'
 import ItemEditor from '@/components/ItemEditor.vue'
+import PaneResizer from '@/components/PaneResizer.vue'
 import EditorTabs from '@/components/EditorTabs.vue'
 import ShareDialog from '@/components/ShareDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -36,7 +38,7 @@ import { useSettingsStore } from '@/stores/settings'
 import { useTabsStore } from '@/stores/tabs'
 import { useMenuStore } from '@/stores/menu'
 import { itemIdFromRoute, scopeFromRoute, scopeRoute } from '@/lib/routes'
-import { isTyping } from '@/lib/platform'
+import { isTyping, modKey } from '@/lib/platform'
 import { TABS_QUERY, listColorVar, useItemActions } from '@/composables/useItemActions'
 import { useNewItem } from '@/composables/useNewItem'
 import { supabaseConfigured } from '@/sync/supabase'
@@ -551,6 +553,16 @@ onBeforeUnmount(() => ui.clearMarked())
         >
           <Menu :size="20" />
         </button>
+        <button
+          v-if="settings.sidebarHidden"
+          type="button"
+          class="icon-btn -ml-2 hidden md:inline-flex"
+          aria-label="Show sidebar"
+          :title="`Show sidebar (${modKey}+\\)`"
+          @click="settings.sidebarHidden = false"
+        >
+          <PanelLeftOpen :size="20" />
+        </button>
         <h1
           class="min-w-0 flex-1 truncate text-[28px] font-bold tracking-tight md:text-[32px]"
           :style="{ color }"
@@ -682,9 +694,15 @@ onBeforeUnmount(() => ui.clearMarked())
     <Transition :name="wide ? '' : 'slide'">
       <aside
         v-if="openItem"
-        class="fixed inset-0 z-40 flex flex-col bg-surface md:left-auto md:w-[480px] md:border-l md:border-line md:shadow-2xl lg:static lg:z-auto lg:w-[min(46%,620px)] lg:shadow-none"
+        class="fixed inset-0 z-40 flex flex-col bg-surface md:left-auto md:w-[480px] md:border-l md:border-line md:shadow-2xl lg:relative lg:inset-auto lg:z-auto lg:w-[min(46%,620px)] lg:shrink-0 lg:shadow-none"
+        :style="
+          wide && settings.editorWidth !== null
+            ? { width: `clamp(360px, ${settings.editorWidth}%, calc(100% - 320px))` }
+            : undefined
+        "
         aria-label="Editor"
       >
+        <PaneResizer v-if="wide" v-model="settings.editorWidth" />
         <EditorTabs
           v-if="showTabs"
           :active-id="openItem.id"

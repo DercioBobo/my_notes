@@ -327,3 +327,48 @@ test('tabs: open several items, switch, change list, close', async ({ page, isMo
   await expect(tabs).toHaveCount(0)
   await expect(title).toHaveValue('Beta')
 })
+
+test('resize the open item and collapse the sidebar; both are remembered', async ({
+  page,
+  isMobile,
+}) => {
+  // eslint-disable-next-line playwright/no-skipped-test
+  test.skip(isMobile, 'Only computers have panes side by side')
+  await page.goto('/')
+  await captureBar(page).fill('Wide note')
+  await captureBar(page).press('Enter')
+  const editor = page.getByRole('complementary', { name: 'Editor' })
+  const line = page.getByRole('separator', { name: 'Resize the open item' })
+  const width = async () => Math.round((await editor.boundingBox())!.width)
+  const drag = async (dx: number) => {
+    const b = (await line.boundingBox())!
+    await page.mouse.move(b.x + 4, 400)
+    await page.mouse.down()
+    await page.mouse.move(b.x + 4 + dx, 400, { steps: 4 })
+    await page.mouse.up()
+  }
+  const before = await width()
+  await drag(-100)
+  expect(Math.abs((await width()) - before - 100)).toBeLessThanOrEqual(2)
+  await drag(900) // stops at the minimum
+  expect(await width()).toBe(360)
+  await page.reload()
+  await expect(editor).toBeVisible()
+  expect(await width()).toBe(360)
+  await line.dblclick()
+  expect(await width()).toBe(before)
+
+  const lists = page.getByRole('navigation', { name: 'Lists' })
+  await page.getByRole('button', { name: 'Hide sidebar' }).click()
+  await expect(lists).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Show sidebar' })).toBeVisible()
+  await expect(lists).toHaveCount(0)
+  await page.getByRole('button', { name: 'Show sidebar' }).click()
+  await expect(lists).toBeVisible()
+  await page.keyboard.press('Control+\\')
+  await expect(lists).toHaveCount(0)
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await drag(-150)
+  await page.screenshot({ path: 'test-results/panes.png' })
+})

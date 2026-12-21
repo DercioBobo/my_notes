@@ -9,6 +9,7 @@ import {
   Layers,
   List,
   Palette,
+  PanelLeftClose,
   Pencil,
   Pin,
   Plus,
@@ -20,6 +21,7 @@ import {
 import ListDialog from './ListDialog.vue'
 import { useDataStore } from '@/stores/data'
 import { useUiStore } from '@/stores/ui'
+import { useSettingsStore } from '@/stores/settings'
 import { useMenuStore } from '@/stores/menu'
 import { useSyncStore } from '@/stores/sync'
 import { INBOX_ID, type ListRecord, type Scope, type ViewId } from '@/db/types'
@@ -31,6 +33,7 @@ import { useSortable } from '@/composables/useSortable'
 
 const data = useDataStore()
 const ui = useUiStore()
+const settings = useSettingsStore()
 const menu = useMenuStore()
 const sync = useSyncStore()
 const route = useRoute()
@@ -148,6 +151,15 @@ const syncDot = computed(
       >
         <Settings :size="18" />
       </RouterLink>
+      <button
+        type="button"
+        class="icon-btn -ml-1 hidden md:inline-flex"
+        aria-label="Hide sidebar"
+        :title="`Hide sidebar (${modKey}+\\)`"
+        @click="settings.sidebarHidden = true"
+      >
+        <PanelLeftClose :size="18" />
+      </button>
     </div>
 
     <div class="min-h-0 flex-1 overflow-y-auto px-3 pb-3">

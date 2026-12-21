@@ -5,12 +5,14 @@ import { isTyping } from '@/lib/platform'
 import { sameScope, scopeFromRoute, scopeRoute } from '@/lib/routes'
 import { useDataStore } from '@/stores/data'
 import { useMenuStore } from '@/stores/menu'
+import { useSettingsStore } from '@/stores/settings'
 import { useUiStore } from '@/stores/ui'
 import { useNewItem } from '@/composables/useNewItem'
 
 /** App-wide shortcuts. Item shortcuts (j/k/x/…) live in MainView. */
 export function useGlobalShortcuts() {
   const ui = useUiStore()
+  const settings = useSettingsStore()
   const data = useDataStore()
   const menu = useMenuStore()
   const router = useRouter()
@@ -54,6 +56,11 @@ export function useGlobalShortcuts() {
       menu.close()
       ui.cheatSheetOpen = false
       ui.searchOpen = !ui.searchOpen
+      return
+    }
+    if (mod && !e.altKey && e.key === '\\') {
+      e.preventDefault()
+      settings.sidebarHidden = !settings.sidebarHidden
       return
     }
     if (mod && e.key === ',') {
