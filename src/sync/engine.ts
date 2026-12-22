@@ -5,6 +5,8 @@ import { supabase } from './supabase'
 import { pullChanges, pushChanges, type RemoteApi } from './core'
 import { useSyncStore } from '@/stores/sync'
 import { useAuthStore } from '@/stores/auth'
+import { useUiStore } from '@/stores/ui'
+import { mergeDuplicateLists } from '@/db/repo'
 
 const LAST_SYNC_KEY = 'my-notes:last-sync'
 
@@ -121,6 +123,16 @@ class SyncEngine {
     try {
       await pushChanges(this.remote, auth.session.user.id)
       await pullChanges(this.remote)
+      // The same list made on two devices while offline: one list again.
+      const merged = await mergeDuplicateLists()
+      if (merged.length) {
+        this.again = true // send the merge right away
+        useUiStore().toast(
+          merged.length === 1
+            ? `Merged the lists named "${merged[0]}"`
+            : `Merged lists with the same name: ${merged.join(', ')}`,
+        )
+      }
       status.error = null
       status.lastSyncedAt = Date.now()
       localStorage.setItem(LAST_SYNC_KEY, String(status.lastSyncedAt))

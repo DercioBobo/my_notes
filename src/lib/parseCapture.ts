@@ -1,5 +1,5 @@
 import type { ItemKind } from '@/db/types'
-import { findWhen } from './when'
+import { findPlainWhen, findWhen } from './when'
 
 export interface ParsedCapture {
   title: string
@@ -13,9 +13,21 @@ export interface ParsedCapture {
    * null = use the Task / Note switch.
    */
   kind: ItemKind | null
-  /** Reminder time from "@…" (ms), or null. */
+  /** Reminder time from "@…" or from plain words (ms), or null. */
   remindAt: number | null
+  /** The words read as the reminder when they had no "@" ("tomorrow 9am"), to offer undo. */
+  plainWhen: string | null
 }
+
+export interface CaptureOptions {
+  /** Also read times without "@" ("call mom tomorrow 9am"). */
+  plainTimes?: boolean
+  /** Words the user said are not a time (the chip's ×): leave them in the title. */
+  ignorePlain?: string | null
+}
+
+/** "remind me to call mom" -> "call mom" (only when a reminder was found). */
+const REMIND_ME_RE = /^\s*remind me(?:\s+to)?\s+/i
 
 const TAG_RE = /(^|\s)#([\p{L}\p{N}_-]+)/u
 
@@ -27,7 +39,11 @@ const TAG_RE = /(^|\s)#([\p{L}\p{N}_-]+)/u
  *   "- Pay rent @fri 9am"       -> a task with a reminder
  * Only the first #tag chooses the list; later tags stay in the text.
  */
-export function parseCapture(input: string, now: Date = new Date()): ParsedCapture {
+export function parseCapture(
+  input: string,
+  now: Date = new Date(),
+  { plainTimes = false, ignorePlain = null }: CaptureOptions = {},
+): ParsedCapture {
   let head = input
   let bodyText: string | null = null
   let kind: ItemKind | null = null
@@ -46,10 +62,19 @@ export function parseCapture(input: string, now: Date = new Date()): ParsedCaptu
   }
 
   let remindAt: number | null = null
-  const when = findWhen(head, now)
+  let plainWhen: string | null = null
+  let when = findWhen(head, now)
+  if (!when && plainTimes) {
+    when = findPlainWhen(head, now)
+    const words = when ? head.slice(when.start, when.end) : null
+    if (words && ignorePlain && words.toLowerCase() === ignorePlain.toLowerCase()) when = null
+    else plainWhen = words
+  }
   if (when) {
     remindAt = when.at
     head = head.slice(0, when.start) + ' ' + head.slice(when.end)
+    const remindMe = REMIND_ME_RE.exec(head)
+    if (remindMe && head.slice(remindMe[0].length).trim()) head = head.slice(remindMe[0].length)
   }
 
   let listTag: string | null = null
@@ -67,7 +92,7 @@ export function parseCapture(input: string, now: Date = new Date()): ParsedCaptu
   }
 
   const title = head.replace(/\s+/g, ' ').trim()
-  return { title, listTag, pinned, bodyText, kind, remindAt }
+  return { title, listTag, pinned, bodyText, kind, remindAt, plainWhen }
 }
 
 /** Returns the "#partial" tag being typed at the caret, for suggestions. */

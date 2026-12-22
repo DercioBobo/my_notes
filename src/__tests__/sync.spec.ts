@@ -177,3 +177,85 @@ describe('key safety', () => {
     expect(isSecretKey('sb_publishable_abc')).toBe(false)
   })
 })
+
+describe('lists with the same name', () => {
+  /** One sync round on the device whose data is in the database now, as the engine does it. */
+  async function syncHere(server: FakeServer) {
+    await pushChanges(server, 'u1')
+    await pullChanges(server)
+    const merged = await repo.mergeDuplicateLists()
+    await pushChanges(server, 'u1')
+    return merged
+  }
+  const activeLists = async () => (await db.lists.toArray()).filter((l) => !l.deletedAt)
+
+  it('made on two devices while offline become one list, the same on both', async () => {
+    const server = new FakeServer()
+    // Device A, offline.
+    await repo.captureItem('Dune #movies')
+    await repo.captureItem('Old trashed one #movies')
+    await repo.trashItem((await db.items.toArray()).find((i) => i.title.startsWith('Old'))!.id)
+    const a = await snapshot()
+    // Device B, offline, a little later: "#Movies" written differently.
+    await restore(empty)
+    await new Promise((r) => setTimeout(r, 5))
+    await repo.captureItem('Arrival #MOVIES')
+    await repo.captureItem('Milk #groceries')
+    const b = await snapshot()
+
+    // A syncs first: nothing to merge yet.
+    await restore(a)
+    expect(await syncHere(server)).toEqual([])
+    const a1 = await snapshot()
+    // B syncs: sees both, merges into A's (older) list.
+    await restore(b)
+    expect(await syncHere(server)).toEqual(['Movies'])
+    const lists = await activeLists()
+    expect(lists.map((l) => l.name).sort()).toEqual(['Groceries', 'Movies'])
+    const keep = lists.find((l) => l.name === 'Movies')!
+    expect(keep.id).toBe(a.lists[0]!.id)
+    const items = await db.items.toArray()
+    expect(items.filter((i) => i.listId === keep.id).map((i) => i.title).sort()).toEqual([
+      'Arrival',
+      'Dune',
+      'Old trashed one',
+    ])
+    // A syncs again: gets the merge, nothing left to merge.
+    await restore(a1)
+    expect(await syncHere(server)).toEqual([])
+    expect((await activeLists()).map((l) => l.id).sort()).toEqual(lists.map((l) => l.id).sort())
+    expect((await db.items.toArray()).filter((i) => i.listId === keep.id)).toHaveLength(3)
+    // The server agrees: one live "Movies" list.
+    const live = [...server.tables.lists.values()].filter((l) => !l.deleted_at) as RemoteList[]
+    expect(live.map((l) => l.name).sort()).toEqual(['Groceries', 'Movies'])
+  })
+
+  it('both devices merging at the same time still agree', async () => {
+    const server = new FakeServer()
+    await repo.captureItem('Dune #work')
+    const a = await snapshot()
+    await restore(empty)
+    await new Promise((r) => setTimeout(r, 5))
+    await repo.captureItem('Report #Work')
+    await pushChanges(server, 'u1')
+    const b = await snapshot()
+    await restore(a)
+    await pushChanges(server, 'u1')
+    const a1 = await snapshot()
+    // Both pull and merge before seeing each other's merge.
+    await restore(b)
+    await syncHere(server)
+    const keepB = (await activeLists())[0]!.id
+    await restore(a1)
+    await syncHere(server)
+    expect((await activeLists()).map((l) => l.id)).toEqual([keepB])
+    expect(new Set((await db.items.toArray()).map((i) => i.listId))).toEqual(new Set([keepB]))
+  })
+
+  it('leaves lists with different names alone', async () => {
+    await repo.createList('Work')
+    await repo.createList('Workout')
+    expect(await repo.mergeDuplicateLists()).toEqual([])
+    expect(await activeLists()).toHaveLength(2)
+  })
+})

@@ -170,6 +170,8 @@ export interface WhenMatch {
   /** Position of the "@…" text in the input, so it can be removed from the title. */
   start: number
   end: number
+  /** Found without "@" ("call mom tomorrow 9am"). */
+  plain?: boolean
 }
 
 const AT_RE = /(^|\s)@(?=\S)/g
@@ -190,7 +192,7 @@ export function findWhen(input: string, now: Date = new Date()): WhenMatch | nul
     // Stop at a token that touches the next part (a #tag or "!").
     const words = tokens.map((t) => t.text.replace(/!+$/, ''))
     const parsed = parseTokens(words, now)
-    if (parsed) {
+    if (parsed?.used) {
       const last = tokens[parsed.used - 1]!
       // Keep a trailing "!" (pin) in the text.
       const bang = /!+$/.exec(last.text)?.[0].length ?? 0
@@ -200,12 +202,22 @@ export function findWhen(input: string, now: Date = new Date()): WhenMatch | nul
   return null
 }
 
-function parseTokens(words: string[], now: Date): { at: number; used: number } | null {
+interface Parsed {
+  at: number
+  used: number
+  day: DayPart | null
+  time: TimePart | null
+  offset: boolean
+}
+
+function parseTokens(words: string[], now: Date): Parsed | null {
   if (!words.length) return null
   // in 2h / in 2 hours
   if (words[0]!.toLowerCase() === 'in') {
     const off = parseOffset(words.slice(1))
-    return off ? { at: now.getTime() + off[0], used: 1 + off[1] } : null
+    return off
+      ? { at: now.getTime() + off[0], used: 1 + off[1], day: null, time: null, offset: true }
+      : null
   }
 
   let i = 0
@@ -248,7 +260,93 @@ function parseTokens(words: string[], now: Date): { at: number; used: number } |
   } else {
     return null
   }
-  return { at: resolve(day, time, now), used: i }
+  return { at: resolve(day, time, now), used: i, day, time, offset: false }
+}
+
+// ------------------------------------------------------------ plain text (no "@")
+
+/** Words that may come just before the time and go with it: "on Friday", "next Monday". */
+const LEAD_WORDS = new Set(['on', 'by', 'next', 'this', 'until'])
+/** Weekdays written out in full; short forms ("sun", "sat", "wed") are also ordinary words. */
+const FULL_WEEKDAYS = new Set([
+  'sunday',
+  'monday',
+  'tuesday',
+  'wednesday',
+  'thursday',
+  'friday',
+  'saturday',
+])
+
+interface Token {
+  word: string
+  start: number
+  end: number
+}
+
+/**
+ * Is this reading of ordinary words safe enough to turn into a reminder?
+ * "Call Tom" is not tomorrow, "Release 1.2" is not the 1st of February, "Enjoy the sun"
+ * is not Sunday, and "Friday Night Lights" (a weekday at the start) is just a title.
+ */
+function plainOk(words: string[], p: Parsed, led: boolean, atStart: boolean): boolean {
+  const lower = words.map((w) => w.toLowerCase())
+  if (lower.includes('tom')) return false
+  if (lower.some((w) => /^\d{1,2}\.\d{1,2}/.test(w))) return false
+  if (p.offset || p.time) return true
+  const day = p.day
+  if (!day) return false
+  if (day.kind === 'offset') return true
+  if (day.kind === 'date') return true
+  // A weekday alone: only written in full (or after "on" / "next"), and only at the end.
+  if (atStart) return false
+  return led || lower.some((w) => FULL_WEEKDAYS.has(w))
+}
+
+/**
+ * Finds a date or time written in ordinary words, at the end or the start of the text:
+ *   "Call mom tomorrow 9am", "Pay rent on Friday", "Dentist 20/12 at 15:00",
+ *   "tomorrow call the bank", "Check the oven in 20 min".
+ * Text after a #tag or "!" at the end is fine ("Call mom tomorrow #family").
+ */
+export function findPlainWhen(input: string, now: Date = new Date()): WhenMatch | null {
+  const all: Token[] = []
+  for (const m of input.matchAll(/\S+/g)) {
+    const raw = m[0]
+    const word = raw.replace(/[,;!?]+$|(?<=[a-z])\.$/i, '')
+    // Punctuation after the time goes with it ("tomorrow."), except "!", which pins.
+    const tail = raw.slice(word.length)
+    const end = (m.index ?? 0) + word.length + (tail.includes('!') ? 0 : tail.length)
+    all.push({ word, start: m.index ?? 0, end })
+  }
+  // A #tag or "!" at the end doesn't count: the time can be just before it.
+  let n = all.length
+  while (n > 0 && (all[n - 1]!.word.startsWith('#') || all[n - 1]!.word === '')) n--
+  const tokens = all.slice(0, n)
+  if (tokens.some((t) => t.word.startsWith('@'))) return null
+  const words = tokens.map((t) => t.word)
+  if (words.length < 2) return null
+
+  // At the end: the longest phrase that reads entirely as a time, with something before it.
+  for (let s = 1; s < words.length; s++) {
+    if (words.length - s > 6) continue
+    const led = LEAD_WORDS.has(words[s]!.toLowerCase())
+    const phrase = words.slice(led ? s + 1 : s)
+    const p = parseTokens(phrase, now)
+    if (!p || p.used !== phrase.length) continue
+    if (!plainOk(phrase, p, led, false)) continue
+    return { at: p.at, start: tokens[s]!.start, end: tokens[words.length - 1]!.end, plain: true }
+  }
+
+  // At the start: "tomorrow call the bank", "9am standup".
+  for (let e = Math.min(words.length - 1, 5); e >= 1; e--) {
+    const phrase = words.slice(0, e)
+    const p = parseTokens(phrase, now)
+    if (!p || p.used !== phrase.length) continue
+    if (!plainOk(phrase, p, false, true)) continue
+    return { at: p.at, start: tokens[0]!.start, end: tokens[e - 1]!.end, plain: true }
+  }
+  return null
 }
 
 // ------------------------------------------------------------ display

@@ -42,7 +42,21 @@ const targetName = computed(() =>
 )
 
 // ------------------------------------------------------------ task / note, reminder preview
-const parsed = computed(() => (text.value.trim() ? parseCapture(text.value) : null))
+/** Words the user said are not a time (× on the chip), for the item being typed. */
+const ignoredWhen = ref<string | null>(null)
+const parseOptions = computed(() => ({
+  plainTimes: settings.plainTimes,
+  ignorePlain: ignoredWhen.value,
+}))
+const parsed = computed(() =>
+  text.value.trim() ? parseCapture(text.value, new Date(), parseOptions.value) : null,
+)
+
+/** The chip's ×: keep "tomorrow" (or whatever was read) as words in the title. */
+function ignoreWhen() {
+  ignoredWhen.value = parsed.value?.plainWhen ?? null
+  focus()
+}
 /** The default for new items: the switch on the left (or the view's own kind). */
 const baseKind = computed<ItemKind>(() => props.forceKind ?? settings.captureKind)
 /** Chosen with the chip (or Alt+N) for the item being typed only. Reset after saving. */
@@ -50,7 +64,10 @@ const entryKind = ref<ItemKind | null>(null)
 /** What Enter will save: the chip, else the text ("- " task, " // " note), else the default. */
 const kind = computed(() => entryKind.value ?? parsed.value?.kind ?? baseKind.value)
 watch(text, (t) => {
-  if (!t) entryKind.value = null
+  if (!t) {
+    entryKind.value = null
+    ignoredWhen.value = null
+  }
 })
 
 function setEntryKind(k: ItemKind) {
@@ -145,7 +162,9 @@ async function save(stay = false) {
   try {
     const chosen = entryKind.value
     entryKind.value = null
-    const result = await captureItem(value, props.defaultListId, baseKind.value, chosen)
+    const options = parseOptions.value
+    ignoredWhen.value = null
+    const result = await captureItem(value, props.defaultListId, baseKind.value, chosen, options)
     if (!result) {
       text.value = value
       return
@@ -268,7 +287,9 @@ defineExpose({ focus })
         class="hidden sm:flex"
         :kind="kind"
         :when-label="whenLabel"
+        :when-plain="parsed?.plainWhen ?? null"
         @set-kind="setEntryKind"
+        @ignore-when="ignoreWhen"
       />
       <span
         v-if="text"
@@ -290,7 +311,9 @@ defineExpose({ focus })
       class="mt-1.5 px-1 sm:hidden"
       :kind="kind"
       :when-label="whenLabel"
+      :when-plain="parsed?.plainWhen ?? null"
       @set-kind="setEntryKind"
+      @ignore-when="ignoreWhen"
     />
 
     <Transition name="pop">

@@ -266,7 +266,11 @@ test('the + button opens an empty item, and leaves nothing behind when unused', 
   await expect(rows).toContainText('Quick one')
 })
 
-test('several lines become one code block with a Copy button', async ({ page, context }) => {
+test('several lines become one code block with a Copy button', async ({
+  page,
+  context,
+  isMobile,
+}) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.goto('/')
   const capture = captureBar(page)
@@ -279,7 +283,8 @@ test('several lines become one code block with a Copy button', async ({ page, co
   await page.keyboard.press('Enter')
   await page.keyboard.type('npm run dev')
   await page.keyboard.press('Control+a')
-  await page.getByRole('button', { name: 'Code', exact: true }).click()
+  // Phones have only the Code block button (it also makes one block from several lines).
+  await page.getByRole('button', { name: isMobile ? 'Code block' : 'Code', exact: true }).click()
   await expect(note.locator('pre')).toHaveCount(1)
   await expect(note.locator('p code')).toHaveCount(0)
   await note.locator('pre').hover()
@@ -441,4 +446,45 @@ test('"/" opens a menu of blocks, colours, toggles, callouts and tables', async 
   await expect(note.locator('[data-type="callout"]')).toContainText('Remember')
   await expect(note.locator('span[style*="--note-red"]').first()).toHaveText('Launch in May ')
   await expect(note.getByText('Hidden text')).toBeHidden()
+})
+
+test('times in plain words set a reminder, and × keeps them as text', async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto('/')
+  const capture = await readyCapture(page, isMobile)
+  const chip = page.locator('[data-capture-when]:visible')
+  const rows = page.getByRole('list', { name: 'Inbox items' })
+
+  await capture.fill('Call mom tomorrow 9am')
+  await expect(chip).toContainText('Tomorrow')
+  await capture.press('Shift+Enter')
+  await expect(rows).toContainText('Call mom')
+  await expect(rows).not.toContainText('tomorrow 9am')
+
+  // × on the chip: the words stay in the title, no reminder.
+  await capture.fill('Watch Lost tomorrow')
+  await expect(chip).toContainText('Tomorrow')
+  await page.locator('[data-capture-when-ignore]:visible').click()
+  await expect(chip).toHaveCount(0)
+  await expect(capture).toBeFocused()
+  await capture.press('Shift+Enter')
+  await expect(rows).toContainText('Watch Lost tomorrow')
+
+  await page.goto('/view/scheduled')
+  const scheduled = page.getByRole('list', { name: 'Scheduled items' })
+  await expect(scheduled).toContainText('Call mom')
+  await expect(scheduled).not.toContainText('Watch Lost')
+})
+
+test('phones have no inline Code button in the note toolbar', async ({ page, isMobile }) => {
+  await page.goto('/')
+  const capture = await readyCapture(page, isMobile)
+  await capture.fill('Snippets')
+  await capture.press('Enter')
+  const toolbar = page.getByRole('toolbar', { name: 'Formatting' })
+  await expect(toolbar.getByRole('button', { name: 'Code block' })).toBeVisible()
+  const code = toolbar.getByRole('button', { name: 'Code', exact: true })
+  await expect(code).toBeVisible({ visible: !isMobile })
 })

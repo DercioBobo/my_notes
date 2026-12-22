@@ -61,12 +61,14 @@ Each phase ends with: lint, type check, unit tests, build, and a git commit.
   - Bug found and fixed: the function was refused access to `push_subscriptions` (new tables get no rights by default); `schema.sql` now grants them.
   - Not tried yet: a real iPhone (home-screen app) and an Android phone.
 - **Bigger shared notes (2026-12-22)**: a guest may now save a note of up to 20 MB with its pictures (was 1 MB), and the share functions return `json` instead of `jsonb` (building a 6 MB `jsonb` took about 2 s; now 0.05 s), so notes with pictures open for guests. Over the limit the guest page says so instead of retrying for ever. Measured on the real project: guest saves of up to about 2 MB (about 8 photos) work; 3–4 MB sometimes hit the 3 s limit Supabase gives anonymous requests. See Known problems.
+- **Times without @ and a smaller phone toolbar (2026-12-22)**: the capture bar reads "Call mom tomorrow 9am" like "@tomorrow 9am" (rules in DECISIONS → Quick capture syntax); the chip has a × to keep the words as text, and Settings can turn it off. On phones the note toolbar has no inline Code button (Code block stays). Tests: 32 unit tests (14 phrases read, 11 left alone, body, @ first, ×), end-to-end on desktop and phone.
+- **Lists with the same name merge after sync (2026-12-22)**: when two devices made the same list offline, after each sync the oldest one is kept and the others' items (trashed ones too) move into it; a message says so. Every device picks the same list, so they agree even when both merge at once. Tests: two simulated devices (one after the other, and both at once) and different names left alone.
 
 ## Known problems / not verified
 
 1. ~~Supabase sync has not run against a real project.~~ Now checked against the real project (see "Supabase and Vercel setup"). Still worth a look: two real devices syncing through the app itself.
 2. **Desktop extras not clicked through by hand**: tray menu, Ctrl+Shift+Space window, "Start with Windows". The code compiles against the exact plugin versions and the app launches. Try these first when you wake up.
-3. **Same list created on two devices while both are offline** (e.g. `#movies` on the phone and on the PC) gives two "Movies" lists after sync. Fix: rename one or delete it (its items move to the Inbox, then move them).
+3. ~~Same list created on two devices while both are offline gives two "Movies" lists after sync.~~ Now merged automatically after sync (see the 2026-12-22 entry). Still possible: an item edited offline on one device while another device merges its list can lose that edit (known problem 4).
 4. **Conflicts are per item, not per field**: if two devices edit the *same* item while offline, the whole newer version wins (as the brief asked), and the other edit is lost.
 5. **iPhone**: the keyboard doesn't pop up automatically on launch (iOS only allows it after a tap). Tap the capture bar.
 6. **Windows SmartScreen** warns about the unsigned installer the first time ("More info → Run anyway").
@@ -75,8 +77,6 @@ Each phase ends with: lint, type check, unit tests, build, and a git commit.
 
 ## Next steps
 
-- **To do: read times from plain text**, without `@`: "remind me to buy coffee tomorrow 8am", "thu 9am", "20/12 9am". The `@` reader in `src/lib/when.ts` already understands these words; the work is deciding when ordinary words are a time (and showing the chip so you can undo it).
-- Merge lists with the same name after sync (known problem 3).
 - A strict Content-Security-Policy for the desktop app.
-- Optional: sign the Windows installer, and add auto-update (Tauri updater plugin).
+- Optional: sign the Windows installer with a code-signing certificate (removes the SmartScreen warning; automatic updates are already done, see "Automatic desktop updates").
 - Optional: per-field merge for title vs. body if conflicts ever bother you.

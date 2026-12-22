@@ -10,6 +10,7 @@ describe('parseCapture', () => {
       bodyText: null,
       kind: null,
       remindAt: null,
+      plainWhen: null,
     })
   })
 
@@ -53,6 +54,7 @@ describe('parseCapture', () => {
       bodyText: 'beach, hiking',
       kind: 'note',
       remindAt: null,
+      plainWhen: null,
     })
   })
 

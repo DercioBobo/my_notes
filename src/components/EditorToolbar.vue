@@ -26,6 +26,8 @@ type Btn = {
   active: () => boolean
   run: () => void
   keys?: string
+  /** Not shown on phones, where the toolbar has little room. */
+  hideOnPhone?: boolean
 }
 
 const ed = () => props.editor.chain().focus()
@@ -93,6 +95,7 @@ const groups: Btn[][] = [
       active: () => props.editor.isActive('code'),
       run: () => ed().toggleCode().run(),
       keys: `${modKey}+E`,
+      hideOnPhone: true,
     },
     {
       label: 'Code block',
@@ -200,9 +203,10 @@ function onLinkKey(e: KeyboardEvent) {
           :key="b.label"
           type="button"
           class="flex size-8 shrink-0 items-center justify-center rounded-full transition-colors"
-          :class="
-            b.active() ? 'bg-accent text-on-accent' : 'text-muted hover:bg-fill hover:text-ink'
-          "
+          :class="[
+            b.active() ? 'bg-accent text-on-accent' : 'text-muted hover:bg-fill hover:text-ink',
+            { 'max-md:hidden': b.hideOnPhone },
+          ]"
           :aria-label="b.label"
           :aria-pressed="b.active()"
           :title="b.keys ? `${b.label} (${b.keys})` : b.label"

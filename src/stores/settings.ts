@@ -25,6 +25,7 @@ const KIND_KEY = 'my-notes:capture-kind'
 const OPEN_KEY = 'my-notes:open-after-capture'
 const SIDEBAR_KEY = 'my-notes:sidebar-hidden'
 const EDITOR_KEY = 'my-notes:editor-width'
+const PLAIN_KEY = 'my-notes:plain-times'
 
 function readEditorWidth(): number | null {
   const v = Number(localStorage.getItem(EDITOR_KEY))
@@ -39,6 +40,9 @@ export const useSettingsStore = defineStore('settings', () => {
   /** Open an item right after it is captured, to add details. Per device. */
   const openAfterCapture = ref(localStorage.getItem(OPEN_KEY) !== 'no')
 
+  /** Read reminder times from ordinary words, without "@" ("call mom tomorrow 9am"). */
+  const plainTimes = ref(localStorage.getItem(PLAIN_KEY) !== 'no')
+
   /** Computer: the sidebar is collapsed. Per device. */
   const sidebarHidden = ref(localStorage.getItem(SIDEBAR_KEY) === 'yes')
   /** Computer: width of the open item, in % of the list and item together. Null: automatic. */
@@ -50,6 +54,7 @@ export const useSettingsStore = defineStore('settings', () => {
   })
   watch(captureKind, (k) => localStorage.setItem(KIND_KEY, k))
   watch(openAfterCapture, (on) => localStorage.setItem(OPEN_KEY, on ? 'yes' : 'no'))
+  watch(plainTimes, (on) => localStorage.setItem(PLAIN_KEY, on ? 'yes' : 'no'))
 
   watch(sidebarHidden, (on) => localStorage.setItem(SIDEBAR_KEY, on ? 'yes' : 'no'))
   watch(editorWidth, (w) => {
@@ -60,11 +65,12 @@ export const useSettingsStore = defineStore('settings', () => {
   // Another window (the desktop quick-capture window) changed it.
   window.addEventListener('storage', (e) => {
     if (e.key === KIND_KEY) captureKind.value = e.newValue === 'note' ? 'note' : 'task'
+    if (e.key === PLAIN_KEY) plainTimes.value = e.newValue !== 'no'
   })
 
   window
     .matchMedia('(prefers-color-scheme: dark)')
     .addEventListener('change', () => applyTheme(theme.value))
 
-  return { theme, captureKind, openAfterCapture, sidebarHidden, editorWidth }
+  return { theme, captureKind, openAfterCapture, plainTimes, sidebarHidden, editorWidth }
 })

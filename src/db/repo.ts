@@ -8,7 +8,7 @@ import type { JSONContent } from '@tiptap/vue-3'
 import { db } from './db'
 import { INBOX_ID, type ItemKind, type ItemRecord, type ListColor, type ListRecord } from './types'
 import { newId } from '@/lib/id'
-import { parseCapture } from '@/lib/parseCapture'
+import { parseCapture, type CaptureOptions } from '@/lib/parseCapture'
 import { docFromText, normalizeName, tagToListName } from '@/lib/text'
 
 export const TRASH_DAYS = 30
@@ -90,6 +90,43 @@ export async function deleteList(id: string): Promise<void> {
   })
 }
 
+/**
+ * Two devices can each make a list with the same name while offline (`#movies` on the phone
+ * and on the computer); after syncing there are two "Movies". This merges them into the oldest
+ * one (smaller id on a tie), so every device picks the same list and the result is the same
+ * wherever it runs: the others' items (trashed ones too) move into it, and the others are
+ * deleted. Names match like #tags (case, spaces, - _ and accents ignored). This device never
+ * makes such twins itself (the list dialog and #tags refuse them), so only sync does.
+ * Returns the names of the lists that were merged.
+ */
+export async function mergeDuplicateLists(): Promise<string[]> {
+  return db.transaction('rw', db.lists, db.items, async () => {
+    const groups = new Map<string, ListRecord[]>()
+    for (const list of await db.lists.toArray()) {
+      if (list.deletedAt) continue
+      const key = normalizeName(list.name)
+      if (!key) continue
+      groups.set(key, [...(groups.get(key) ?? []), list])
+    }
+    const merged: string[] = []
+    for (const lists of groups.values()) {
+      if (lists.length < 2) continue
+      lists.sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1))
+      const [keep, ...others] = lists as [ListRecord, ...ListRecord[]]
+      for (const other of others) {
+        const items = await db.items.where('listId').equals(other.id).toArray()
+        for (const item of items) {
+          await db.items.put({ ...item, listId: keep.id, updatedAt: nextStamp(item), dirty: 1 })
+        }
+        const stamp = nextStamp(other)
+        await db.lists.put({ ...other, deletedAt: stamp, updatedAt: stamp, dirty: 1 })
+      }
+      merged.push(keep.name)
+    }
+    return merged
+  })
+}
+
 // ---------------------------------------------------------------- items
 
 /** A new item with every field set. */
@@ -158,8 +195,10 @@ export async function captureItem(
   defaultKind: ItemKind = 'task',
   /** Chosen with the capture bar's Task / Note chip: beats everything else. */
   forcedKind: ItemKind | null = null,
+  /** Must be the same as for the preview chip, so what is saved is what was shown. */
+  options: CaptureOptions = {},
 ): Promise<CaptureResult | null> {
-  const parsed = parseCapture(input)
+  const parsed = parseCapture(input, new Date(), options)
   if (!parsed.title && !parsed.bodyText) return null
 
   return db.transaction('rw', db.lists, db.items, async () => {

@@ -33,6 +33,7 @@ Choices made while building, where the brief left room. Each one picks the simpl
 - **Server order**: every accepted write gets a number from a Postgres sequence (`seq`). Devices ask for "everything after the last number I saw", re-reading the last 50 changes each time as a safety margin. This is simpler and safer than comparing clocks.
 - **Conflicts**: a `BEFORE INSERT OR UPDATE` trigger skips a write whose `updated_at` is older than the stored one. The same rule runs on the device when pulling. So "most recent edit wins" holds everywhere, at the level of a whole item (not per field).
 - **Primary key** is `(user_id, id)`, so the fixed `inbox` id, and anything else, can never collide with another user.
+- **Lists with the same name** (made on two devices while offline) are merged after each sync: the oldest list is kept (smaller id on a tie), with its name, colour and place; the others' items move into it and the others are deleted. Every device makes the same choice, so they agree. Names match like `#tags`. Merging is automatic because one device never makes two lists with the same name itself (the list dialog and `#tags` refuse it), so a twin can only come from sync.
 - **Realtime** only says "something changed". The device then pulls, so a missed realtime message is never a problem (sync also runs on focus, on reconnect and every 5 minutes).
 
 ## Editor
@@ -90,6 +91,7 @@ Choices made while building, where the brief left room. Each one picks the simpl
 - Text after ` // ` becomes the note body. A `!` inside the body is kept as text.
 - With no `#tag`, the item goes to the list you are looking at, or to the Inbox when you are in All / Pinned / Completed / Trash.
 - If only a tag is typed (`#movies`), nothing is saved.
+- **Times without `@`** ("Call mom tomorrow 9am", "Pay rent on Friday", "tomorrow call the bank", "remind me to buy coffee tomorrow 8am") use the same reader as `@`, but carefully, because ordinary words can look like times: the time must be at the end of the title (before any `#tag` or `!`) or at its start; a weekday alone counts only written in full ("friday", or "on fri") and only at the end ("Friday Night Lights" stays a title); "tom" is never tomorrow ("Call Tom"); dates must use "/" ("Release 1.2" is not 1 February); a number alone is never a time ("Meet at 5"). The chip shows what was read and its × keeps the words as text. Only the title is read, never the text after ` // `. `@` wins when both are there. Settings → Reminders → "Read times without @" turns it off. A leading "remind me (to)" is dropped when a time is found.
 - In the `#` suggestions, **Tab** completes the highlighted entry. **Enter** completes only when you have partly typed the name of an *existing* list (`#mo` → `#Movies`). If the tag already matches a list exactly, or would create a new list (`Dune 3 #movies` when Movies doesn't exist yet), Enter saves right away. To create a new list whose name starts like an existing one, arrow down to "Create list …" or press Space before Enter.
 
 ## Notes and reminders

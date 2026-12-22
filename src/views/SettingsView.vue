@@ -315,6 +315,20 @@ async function toggleAutostart() {
       <!-- Reminders -->
       <section class="card">
         <h2 class="card-title">Reminders</h2>
+        <label class="row mb-3 cursor-pointer border-b border-line pb-3">
+          <span>
+            <span class="block font-medium">Read times without @</span>
+            <span class="block text-[13px] text-muted">
+              “Call mom tomorrow 9am” sets a reminder. The chip shows it; × keeps the words as
+              text.
+            </span>
+          </span>
+          <input
+            v-model="settings.plainTimes"
+            type="checkbox"
+            class="size-5 shrink-0 accent-(--accent)"
+          />
+        </label>
         <div class="row">
           <span>
             <span class="block font-medium">Notifications on this device</span>

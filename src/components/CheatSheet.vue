@@ -67,6 +67,7 @@ const groups: { title: string; rows: [string[], string][] }[] = [
       [['-'], 'At the start: make a task'],
       [['Alt', 'N'], 'Switch the item you are typing: task ↔ note'],
       [['@tomorrow 9am'], 'Reminder (also @fri, @20/12 18:00, @in 2h)'],
+      [['tomorrow 9am'], 'Also without @, at the start or end (× on the chip: not a time)'],
       [['Tab'], 'Complete a list name'],
       [['↓'], 'Go to the list below'],
     ],
