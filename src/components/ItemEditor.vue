@@ -29,6 +29,7 @@ import { formatWhen } from '@/lib/when'
 import { formatRepeat } from '@/lib/repeat'
 import { useNow } from '@/composables/useNow'
 import { useUiStore } from '@/stores/ui'
+import { useSettingsStore } from '@/stores/settings'
 import { useDataStore } from '@/stores/data'
 import { useMenuStore } from '@/stores/menu'
 import { listColorVar, useItemActions } from '@/composables/useItemActions'
@@ -41,6 +42,7 @@ const menu = useMenuStore()
 const actions = useItemActions()
 
 const ui = useUiStore()
+const settings = useSettingsStore()
 const shares = useSharesStore()
 shares.load()
 const share = computed(() => shares.byItem.get(props.item.id) ?? null)
@@ -147,6 +149,7 @@ const editor = useEditor({
   editable: !props.item.deletedAt,
   extensions: noteExtensions(undefined, {
     onImageError: () => ui.toast('Could not add that picture.'),
+    stepReminders: () => settings.stepReminders,
   }),
   editorProps: {
     attributes: { ...NOTE_ATTRS, class: 'prose-note min-h-[45vh] pb-24' },
@@ -325,7 +328,8 @@ function close() {
       role="status"
     >
       <span class="flex-1"
-        >In the Trash · deleted for ever in {{ daysLeftInTrash(item.deletedAt as number) }} days</span
+        >In the Trash · deleted for ever in
+        {{ daysLeftInTrash(item.deletedAt as number) }} days</span
       >
       <button type="button" class="btn-plain h-8 px-3 text-[13px]" @click="actions.restore(item)">
         <ArchiveRestore :size="15" /> Restore
@@ -370,7 +374,9 @@ function close() {
             @blur="flushTitle"
           />
         </div>
-        <div class="relative mt-2 mb-4 flex flex-wrap items-center gap-2 pl-9 text-[12px] text-muted">
+        <div
+          class="relative mt-2 mb-4 flex flex-wrap items-center gap-2 pl-9 text-[12px] text-muted"
+        >
           <div
             v-if="!inTrash"
             class="flex rounded-full bg-fill p-0.5"

@@ -5,7 +5,7 @@ import { Code } from '@tiptap/extension-code'
 import { CodeBlock } from '@tiptap/extension-code-block'
 import { Details, DetailsContent, DetailsSummary } from '@tiptap/extension-details'
 import { Image } from '@tiptap/extension-image'
-import { TaskItem, TaskList } from '@tiptap/extension-list'
+import { TaskList } from '@tiptap/extension-list'
 import { TableKit } from '@tiptap/extension-table'
 import { BackgroundColor, Color, TextStyle } from '@tiptap/extension-text-style'
 import { Placeholder } from '@tiptap/extensions'
@@ -17,6 +17,7 @@ import { copyText } from './clipboard'
 import { ImageDrop } from './noteImage'
 import { SlashCommand } from './slash'
 import { ToggleEnter } from './toggle'
+import { NoteTaskItem } from './stepReminderEditor'
 
 const COPY_ICON =
   '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>'
@@ -96,7 +97,14 @@ const NoteCode = Code.extend({
 
 export function noteExtensions(
   placeholder = 'Write a note… (type / for more)',
-  { onImageError = () => {} }: { onImageError?: () => void } = {},
+  {
+    onImageError = () => {},
+    stepReminders = () => false,
+  }: {
+    onImageError?: () => void
+    /** Read "@…" at the end of a checklist line as its reminder (Settings). */
+    stepReminders?: () => boolean
+  } = {},
 ): Extensions {
   return [
     StarterKit.configure({
@@ -108,7 +116,7 @@ export function noteExtensions(
     NoteCode,
     NoteCodeBlock,
     TaskList,
-    TaskItem.configure({ nested: true }),
+    NoteTaskItem.configure({ nested: true, stepReminders }),
     TextStyle,
     Color,
     BackgroundColor,
@@ -119,7 +127,9 @@ export function noteExtensions(
     DetailsContent,
     ToggleEnter,
     // Columns are resized by dragging their edge (computer); see TableControls.vue for the rest.
-    TableKit.configure({ table: { resizable: true, cellMinWidth: 60, lastColumnResizable: false } }),
+    TableKit.configure({
+      table: { resizable: true, cellMinWidth: 60, lastColumnResizable: false },
+    }),
     Image.configure({
       allowBase64: true,
       resize: {

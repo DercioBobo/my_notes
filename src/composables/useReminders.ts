@@ -51,37 +51,40 @@ export function useReminders() {
     let { alert } = due
     const { skip } = due
     if (pushOnHere()) {
-      skip.push(...alert.filter((i) => now - (i.remindAt as number) > PUSH_COVERS))
-      alert = alert.filter((i) => now - (i.remindAt as number) <= PUSH_COVERS)
+      skip.push(...alert.filter((r) => now - r.at > PUSH_COVERS))
+      alert = alert.filter((r) => now - r.at <= PUSH_COVERS)
     }
-    for (const item of [...alert, ...skip]) fired[item.id] = item.remindAt as number
+    for (const r of [...alert, ...skip]) fired[r.key] = r.at
     fired = pruneFired(fired, data.items)
     localStorage.setItem(FIRED_KEY, JSON.stringify(fired))
 
     // A repeating note moves on to its next date once it has rung (the server does the same
     // when the app is closed; both work out the same date). A repeating task waits to be ticked.
-    for (const item of [...alert, ...skip]) {
-      if (item.kind === 'note' && item.repeat) {
+    for (const { item, step } of [...alert, ...skip]) {
+      if (!step && item.kind === 'note' && item.repeat && item.remindAt !== null) {
         updateItem(item.id, { remindAt: nextAfterDue(item.repeat, item.remindAt, now) })
       }
     }
 
-    for (const item of alert.slice(-3)) {
-      const title = item.title || 'Untitled'
+    for (const { key, item, at, step } of alert.slice(-3)) {
+      const itemTitle = item.title || 'Untitled'
+      // A checklist line: its own text, then the note it is in.
+      const title = step ? step.text || 'Checklist line' : itemTitle
       const listId = data.effectiveListId(item)
       showNotification({
         title,
-        body: `Reminder · ${formatWhen(item.remindAt as number, now)}`,
-        tag: `reminder-${item.id}`,
-        itemId: item.id,
+        body: step ? `Reminder · ${itemTitle}` : `Reminder · ${formatWhen(at, now)}`,
+        tag: `reminder-${key}`,
+        // The snooze buttons move the item's own reminder: not for a line.
+        itemId: step ? undefined : item.id,
         url: `/list/${encodeURIComponent(listId)}/${encodeURIComponent(item.id)}`,
         onClick: () => openItem(item.id, listId),
       })
       ui.toast(
-        `Reminder: ${title}`,
+        step ? `Reminder: ${title} (${itemTitle})` : `Reminder: ${title}`,
         { label: 'Open', run: () => openItem(item.id, listId) },
         15_000,
-        { label: '10 min', run: () => snooze(item.id, Date.now() + SNOOZE_MS) },
+        step ? undefined : { label: '10 min', run: () => snooze(item.id, Date.now() + SNOOZE_MS) },
       )
     }
     if (alert.length > 3) {

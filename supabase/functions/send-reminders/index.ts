@@ -28,12 +28,16 @@ const db = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), {
 type Due = {
   user_id: string
   item_id: string
+  /** The item id, or "item#line" for a reminder on a checklist line. */
+  push_key: string
   list_id: string
   title: string
   body_text: string | null
   remind_at: number
   kind: string
   repeat: unknown
+  /** The checklist line's text; null for the item's own reminder. */
+  step_text: string | null
 }
 type Sub = { user_id: string; endpoint: string; p256dh: string; auth: string }
 
@@ -72,21 +76,32 @@ Deno.serve(async (req) => {
     reminders.map(async (r) => {
       const body = (r.body_text ?? '').split('\n').find((l) => l.trim()) ?? ''
       const remindAt = Number(r.remind_at)
-      const payload = JSON.stringify({
-        title: r.title || 'Untitled',
-        body: body ? `Reminder · ${body}` : 'Reminder',
-        tag: `reminder-${r.item_id}`,
-        url: `/list/${encodeURIComponent(r.list_id)}/${encodeURIComponent(r.item_id)}`,
-        itemId: r.item_id,
-        // For the snooze buttons (public/push-sw.js -> snooze-reminder).
-        snooze: {
-          url: snoozeUrl,
-          u: r.user_id,
-          i: r.item_id,
-          r: remindAt,
-          t: await snoozeToken(cronSecret, r.user_id, r.item_id, remindAt),
-        },
-      })
+      const url = `/list/${encodeURIComponent(r.list_id)}/${encodeURIComponent(r.item_id)}`
+      // A checklist line: its text, then the note it is in. No snooze buttons (they move the
+      // item's own reminder).
+      const payload =
+        r.step_text !== null
+          ? JSON.stringify({
+              title: r.step_text || 'Checklist line',
+              body: `Reminder · ${r.title || 'Untitled'}`,
+              tag: `reminder-${r.push_key}`,
+              url,
+            })
+          : JSON.stringify({
+              title: r.title || 'Untitled',
+              body: body ? `Reminder · ${body}` : 'Reminder',
+              tag: `reminder-${r.item_id}`,
+              url,
+              itemId: r.item_id,
+              // For the snooze buttons (public/push-sw.js -> snooze-reminder).
+              snooze: {
+                url: snoozeUrl,
+                u: r.user_id,
+                i: r.item_id,
+                r: remindAt,
+                t: await snoozeToken(cronSecret, r.user_id, r.item_id, remindAt),
+              },
+            })
       await Promise.all(
         ((subs ?? []) as Sub[])
           .filter((s) => s.user_id === r.user_id)
@@ -115,7 +130,7 @@ Deno.serve(async (req) => {
   const now = Date.now()
   for (const r of reminders) {
     const rule = cleanRepeat(r.repeat)
-    if (!rule || r.kind !== 'note') continue
+    if (!rule || r.kind !== 'note' || r.step_text !== null) continue
     const from = Number(r.remind_at)
     await db.rpc('my_notes_move_reminder', {
       p_user: r.user_id,

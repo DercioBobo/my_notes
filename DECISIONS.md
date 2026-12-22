@@ -134,6 +134,14 @@ Choices made while building, where the brief left room. Each one picks the simpl
 - The sheet sits above the keyboard on iPhone through the visual viewport; Android already shrinks the page (`interactive-widget=resizes-content`).
 - Phones also lose the Code block button on the note toolbar (the inline Code button was already hidden); /code still makes one.
 
+## Reminders on checklist lines (2026-12-22)
+
+- In a note, "@…" at the very end of a checklist line ("Book flights @fri 9am") becomes that line's reminder once the cursor leaves the line (Enter, another line, closing the note). The words go; a chip shows the time, with × to remove it. Ticking the line clears it. Only with "@" (plain words in a note are too easily a date by accident), only at the end of the line, not "every …" (a line's reminder doesn't repeat).
+- Settings → Reminders → "Reminders on checklist lines" (on by default, per device) switches the reading of "@…" off; reminders already made keep working.
+- Kept in the note itself (attributes of the line: remindAt and an id, rid), so they sync, back up and travel with copy and paste without a new field. A copied line gets a new id.
+- They ring like the item's own (in the app, and as a push when it is closed): the line's text as the title, the note's title below. No snooze buttons on them (snooze moves the item's own reminder). The note shows in Scheduled and Today by its earliest reminder, and its row shows the first line reminder ("Book flights · Tomorrow 9:00 AM").
+- The server reads them from the note too (jsonpath over the note in my_notes_due_reminders, with a partial index so only notes that have one are read); each is pushed once (key "item#line").
+
 ## Passwords
 
 - **Change password** asks for the current password and checks it with a real sign-in before changing, so an unlocked device left open can't change it silently.

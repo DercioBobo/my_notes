@@ -320,14 +320,28 @@ async function toggleAutostart() {
           <span>
             <span class="block font-medium">Read times without @</span>
             <span class="block text-[13px] text-muted">
-              “Call mom tomorrow 9am” sets a reminder. The chip shows it; × keeps the words as
-              text.
+              “Call mom tomorrow 9am” sets a reminder. The chip shows it; × keeps the words as text.
             </span>
           </span>
           <input
             v-model="settings.plainTimes"
             type="checkbox"
             class="size-5 shrink-0 accent-(--accent)"
+          />
+        </label>
+        <label class="row mb-3 cursor-pointer border-b border-line pb-3">
+          <span>
+            <span class="block font-medium">Reminders on checklist lines</span>
+            <span class="block text-[13px] text-muted">
+              In a note, “Book flights @fri 9am” at the end of a checklist line becomes a reminder
+              for that line, once you leave it. Ticking the line clears it.
+            </span>
+          </span>
+          <input
+            v-model="settings.stepReminders"
+            type="checkbox"
+            class="size-5 shrink-0 accent-(--accent)"
+            data-step-reminders-setting
           />
         </label>
         <div class="row">
@@ -377,7 +391,9 @@ async function toggleAutostart() {
                 >On iPhone and iPad, first add My Notes to the Home Screen (Share → Add to Home
                 Screen), then open it from there and turn this on.</template
               >
-              <template v-else-if="!auth.session">Sign in to get reminders when the app is closed.</template>
+              <template v-else-if="!auth.session"
+                >Sign in to get reminders when the app is closed.</template
+              >
               <template v-else>Off. Reminders only pop up while the app is open.</template>
             </span>
           </span>

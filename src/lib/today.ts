@@ -1,4 +1,5 @@
 import type { ItemRecord } from '@/db/types'
+import { firstReminderAt } from '@/lib/stepReminders'
 
 /**
  * The Today view: what is due today (or late), plus what was added to Today by hand.
@@ -30,7 +31,8 @@ const live = (i: ItemRecord) => !i.deletedAt && !i.purged
 export function inToday(i: ItemRecord, now: number): boolean {
   if (!live(i)) return false
   if (i.plannedOn === dayKey(now)) return true
-  return i.remindAt !== null && i.remindAt <= endOfDay(now)
+  const at = firstReminderAt(i)
+  return at !== null && at <= endOfDay(now)
 }
 
 /**
@@ -41,8 +43,12 @@ export function todayItems(items: ItemRecord[], now: number) {
   const open = items
     .filter((i) => !i.completed && inToday(i, now))
     .sort((a, b) => {
-      const ta = a.remindAt !== null && a.remindAt <= endOfDay(now) ? a.remindAt : Infinity
-      const tb = b.remindAt !== null && b.remindAt <= endOfDay(now) ? b.remindAt : Infinity
+      const at = (i: ItemRecord) => {
+        const t = firstReminderAt(i)
+        return t !== null && t <= endOfDay(now) ? t : Infinity
+      }
+      const ta = at(a)
+      const tb = at(b)
       return ta - tb || a.sortOrder - b.sortOrder
     })
   const start = startOfDay(now)

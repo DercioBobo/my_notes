@@ -315,45 +315,76 @@ alter table public.reminder_pushes enable row level security; -- no policies: se
 create index if not exists items_remind_at_idx on public.items (remind_at)
   where remind_at is not null and not completed and deleted_at is null and not purged;
 
--- Reminders due now (up to an hour late) that were not pushed yet.
-create or replace view public.my_notes_due_reminders with (security_invoker = true) as
-  select i.user_id, i.id as item_id, i.title, i.body_text, i.remind_at,
-         coalesce(l.id, 'inbox') as list_id, i.kind, i.repeat
-  from public.items i
+-- Reminders due now (up to an hour late) that were not pushed yet: an item's own, and those on
+-- checklist lines in its note ("Book flights @fri 9am": the line's attrs remindAt and rid, see
+-- src/lib/stepReminderEditor.ts). push_key is the item id, or "item#line" for a line.
+-- (Dropped first: the columns changed when reminders on checklist lines came.)
+drop function if exists public.my_notes_claim_due_reminders();
+drop function if exists public.my_notes_has_due_reminders();
+drop view if exists public.my_notes_due_reminders;
+
+-- Only notes with a line reminder are read line by line (same test as the view's).
+create index if not exists items_step_reminders_idx on public.items (user_id)
+  where jsonb_path_exists(body, 'lax $.**.remindAt ? (@ != null)')
+    and not completed and deleted_at is null and not purged;
+
+create view public.my_notes_due_reminders with (security_invoker = true) as
+  select r.user_id, r.item_id, r.push_key, r.title, r.body_text, r.remind_at,
+         coalesce(l.id, 'inbox') as list_id, r.kind, r.repeat, r.step_text
+  from (
+    select i.user_id, i.id as item_id, i.id as push_key, i.title, i.body_text, i.remind_at,
+           i.list_id, i.kind, i.repeat, null::text as step_text
+    from public.items i
+    where i.remind_at is not null
+      and not i.completed and i.deleted_at is null and not i.purged
+      and i.remind_at <= (extract(epoch from now()) * 1000)::bigint
+      and i.remind_at > (extract(epoch from now()) * 1000)::bigint - 3600000
+    union all
+    select i.user_id, i.id, i.id || '#' || (s.line -> 'attrs' ->> 'rid'), i.title, i.body_text,
+           (s.line -> 'attrs' ->> 'remindAt')::bigint, i.list_id, i.kind, null::jsonb,
+           coalesce((select string_agg(t #>> '{}', '')
+                     from jsonb_path_query(s.line, 'lax $.content[0].content[*].text') t), '')
+    from public.items i
+    cross join lateral jsonb_path_query(
+      i.body,
+      'lax $.** ? (@.type == "taskItem" && @.attrs.remindAt != null && exists(@.attrs.rid) && @.attrs.checked != true)'
+    ) as s(line)
+    where jsonb_path_exists(i.body, 'lax $.**.remindAt ? (@ != null)')
+      and not i.completed and i.deleted_at is null and not i.purged
+  ) r
   left join public.lists l
-    on l.user_id = i.user_id and l.id = i.list_id and l.deleted_at is null
-  where i.remind_at is not null
-    and not i.completed and i.deleted_at is null and not i.purged
-    and i.remind_at <= (extract(epoch from now()) * 1000)::bigint
-    and i.remind_at > (extract(epoch from now()) * 1000)::bigint - 3600000
+    on l.user_id = r.user_id and l.id = r.list_id and l.deleted_at is null
+  where r.remind_at <= (extract(epoch from now()) * 1000)::bigint
+    and r.remind_at > (extract(epoch from now()) * 1000)::bigint - 3600000
     and not exists (
       select 1 from public.reminder_pushes p
-      where p.user_id = i.user_id and p.item_id = i.id and p.remind_at = i.remind_at
+      where p.user_id = r.user_id and p.item_id = r.push_key and p.remind_at = r.remind_at
     );
 revoke all on public.my_notes_due_reminders from public, anon, authenticated;
 
 -- Cheap check for the scheduled job: only call the Edge Function when something is due.
-create or replace function public.my_notes_has_due_reminders() returns boolean
+create function public.my_notes_has_due_reminders() returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.my_notes_due_reminders);
 $$;
 
 -- Marks the due reminders as sent and returns them (two runs at once never both get one).
--- (Dropped first: its columns changed when repeating reminders came.)
-drop function if exists public.my_notes_claim_due_reminders();
+-- step_text is null for an item's own reminder.
 create function public.my_notes_claim_due_reminders()
-returns table (user_id uuid, item_id text, list_id text, title text, body_text text, remind_at bigint,
-               kind text, repeat jsonb)
+returns table (user_id uuid, item_id text, push_key text, list_id text, title text, body_text text,
+               remind_at bigint, kind text, repeat jsonb, step_text text)
 language sql security definer set search_path = public as $$
   with due as (select * from public.my_notes_due_reminders),
   claimed as (
     insert into public.reminder_pushes (user_id, item_id, remind_at)
-    select d.user_id, d.item_id, d.remind_at from due d
+    select d.user_id, d.push_key, d.remind_at from due d
     on conflict do nothing
     returning reminder_pushes.user_id, reminder_pushes.item_id, reminder_pushes.remind_at
   )
-  select c.user_id, c.item_id, d.list_id, d.title, left(d.body_text, 200), c.remind_at, d.kind, d.repeat
-  from claimed c join due d on d.user_id = c.user_id and d.item_id = c.item_id;
+  select c.user_id, d.item_id, d.push_key, d.list_id, d.title, left(d.body_text, 200), c.remind_at,
+         d.kind, d.repeat, d.step_text
+  from claimed c
+  join due d on d.user_id = c.user_id and d.push_key = c.item_id and d.remind_at = c.remind_at;
 $$;
 revoke all on function public.my_notes_has_due_reminders() from public, anon, authenticated;
 revoke all on function public.my_notes_claim_due_reminders() from public, anon, authenticated;

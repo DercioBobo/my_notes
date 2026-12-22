@@ -196,7 +196,7 @@ describe('reminder alerts', () => {
       item({ id: 'none' }),
     ]
     const { alert } = dueReminders(items, {}, now)
-    expect(alert.map((i) => i.id)).toEqual(['due', 'note'])
+    expect(alert.map((r) => r.key)).toEqual(['due', 'note'])
     expect(dueReminders(items, { due: now - 1000, note: now - 500 }, now).alert).toEqual([])
   })
 
@@ -209,7 +209,7 @@ describe('reminder alerts', () => {
     const items = [item({ id: 'old', remindAt: now - MISSED_LIMIT - 1 })]
     const { alert, skip } = dueReminders(items, {}, now)
     expect(alert).toEqual([])
-    expect(skip.map((i) => i.id)).toEqual(['old'])
+    expect(skip.map((r) => r.key)).toEqual(['old'])
   })
 
   it('forgets reminders that changed or were deleted', () => {

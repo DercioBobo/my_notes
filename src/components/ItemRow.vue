@@ -9,6 +9,7 @@ import {
   ListChecks,
   Pin,
   Link2,
+  ListTodo,
   Repeat,
   StickyNote,
   Sun,
@@ -17,6 +18,7 @@ import {
 } from '@lucide/vue'
 import { formatRepeat } from '@/lib/repeat'
 import { checklistProgress } from '@/lib/checklist'
+import { firstStep } from '@/lib/stepReminders'
 import { useSharesStore } from '@/stores/shares'
 import { useUiStore } from '@/stores/ui'
 import { dayKey } from '@/lib/today'
@@ -62,6 +64,16 @@ const reminder = computed(() => {
     overdue: at <= now.value && !props.item.completed,
     done: props.item.completed,
     repeat: props.item.repeat ? formatRepeat(props.item.repeat) : null,
+  }
+})
+/** The earliest reminder on a checklist line in the note ("Book flights · Fri 9:00 AM"). */
+const step = computed(() => {
+  const s = inTrash.value ? null : firstStep(props.item)
+  if (!s) return null
+  return {
+    text: s.text || 'Checklist line',
+    label: formatWhen(s.at, now.value),
+    overdue: s.at <= now.value,
   }
 })
 const plannedToday = computed(() => props.item.plannedOn === dayKey(now.value) && !inTrash.value)
@@ -294,6 +306,17 @@ function onClick(e: MouseEvent) {
             <Repeat :size="11" class="ml-0.5" aria-hidden="true" />
             <span class="truncate">{{ reminder.repeat }}</span>
           </template>
+        </p>
+        <p
+          v-if="step"
+          class="mt-0.5 flex min-w-0 items-center gap-1 text-[12px]"
+          :class="step.overdue ? 'font-medium text-danger' : 'text-muted'"
+          data-step-reminder-row
+        >
+          <ListTodo :size="12" class="shrink-0" aria-hidden="true" />
+          <span class="truncate">{{ step.text }}</span>
+          <span class="shrink-0">· {{ step.label }}</span>
+          <span v-if="step.overdue" class="sr-only">(overdue)</span>
         </p>
         <p v-if="inTrash" class="mt-0.5 text-[12px] text-muted">
           {{ daysLeftInTrash(item.deletedAt as number) }} days left ·

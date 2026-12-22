@@ -1004,3 +1004,61 @@ test('phones: swiping the add sheet down closes it, and the page does not reload
   await expect(sheet).toHaveCount(0)
   await expect(page.getByRole('list', { name: 'Inbox items' })).not.toContainText('Milk')
 })
+
+test('a reminder on a checklist line: "@…" becomes a chip, shows on the row and in Scheduled', async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto('/')
+  await readyCapture(page, isMobile)
+  await captureNote(page, 'Trip')
+  const note = page.getByRole('textbox', { name: 'Note', exact: true })
+  await expect(note).toBeFocused()
+  await page.keyboard.type('[ ] Book flights @tomorrow 9am')
+  await expect(note.locator('[data-step-reminder]')).toHaveCount(0) // still on the line
+  await page.keyboard.press('Enter')
+  const chip = note.locator('[data-step-reminder]')
+  await expect(chip).toContainText('Tomorrow 9:00 AM')
+  await expect(note.locator('li').first()).toContainText('Book flights')
+  await expect(note.locator('li').first()).not.toContainText('@tomorrow')
+
+  // A second line.
+  await page.keyboard.type('Pack @tomorrow 9am')
+  await page.keyboard.press('Enter')
+  await expect(chip).toHaveCount(2)
+
+  await page.keyboard.press('Escape')
+  const row = page
+    .getByRole('list', { name: 'Inbox items' })
+    .getByRole('listitem')
+    .filter({ hasText: 'Trip' })
+  await expect(row.locator('[data-step-reminder-row]')).toContainText('Book flights')
+  await expect(row.locator('[data-step-reminder-row]')).toContainText('Tomorrow 9:00 AM')
+
+  await page.goto('/view/scheduled')
+  await expect(page.getByRole('list', { name: 'Scheduled items' })).toContainText('Trip')
+
+  // Ticking the line clears its reminder; × clears the other.
+  await page
+    .getByRole('list', { name: 'Scheduled items' })
+    .getByText('Trip', { exact: true })
+    .click()
+  await note.locator('li').first().locator('label').click()
+  await expect(chip).toHaveCount(1)
+  await note.getByRole('button', { name: /Remove the reminder/ }).click()
+  await expect(chip).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('list', { name: 'Scheduled items' })).not.toContainText('Trip')
+
+  // Switched off in Settings: the words stay text.
+  await page.goto('/settings')
+  await page.locator('[data-step-reminders-setting]').uncheck()
+  await page.goto('/')
+  await page.getByRole('list', { name: 'Inbox items' }).getByText('Trip', { exact: true }).click()
+  await note.locator('li').last().click()
+  await page.keyboard.press('End')
+  await page.keyboard.type('Visa @tomorrow 9am')
+  await page.keyboard.press('Enter')
+  await expect(note).toContainText('Visa @tomorrow 9am')
+  await expect(chip).toHaveCount(0)
+})

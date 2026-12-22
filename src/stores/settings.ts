@@ -28,6 +28,7 @@ const SIDEBAR_KEY = 'my-notes:sidebar-hidden'
 const EDITOR_KEY = 'my-notes:editor-width'
 const PLAIN_KEY = 'my-notes:plain-times'
 const SORT_KEY = 'my-notes:sort'
+const STEP_KEY = 'my-notes:step-reminders'
 
 function readEditorWidth(): number | null {
   const v = Number(localStorage.getItem(EDITOR_KEY))
@@ -44,6 +45,9 @@ export const useSettingsStore = defineStore('settings', () => {
 
   /** Read reminder times from ordinary words, without "@" ("call mom tomorrow 9am"). */
   const plainTimes = ref(localStorage.getItem(PLAIN_KEY) !== 'no')
+
+  /** "@fri 9am" at the end of a checklist line in a note: a reminder for that line. Per device. */
+  const stepReminders = ref(localStorage.getItem(STEP_KEY) !== 'no')
 
   /** Order of lists and of All, Pinned, Tasks and Notes. Per device. */
   const savedSort = localStorage.getItem(SORT_KEY)
@@ -62,6 +66,7 @@ export const useSettingsStore = defineStore('settings', () => {
   watch(openAfterCapture, (on) => localStorage.setItem(OPEN_KEY, on ? 'yes' : 'no'))
   watch(plainTimes, (on) => localStorage.setItem(PLAIN_KEY, on ? 'yes' : 'no'))
   watch(sortBy, (s) => localStorage.setItem(SORT_KEY, s))
+  watch(stepReminders, (on) => localStorage.setItem(STEP_KEY, on ? 'yes' : 'no'))
 
   watch(sidebarHidden, (on) => localStorage.setItem(SIDEBAR_KEY, on ? 'yes' : 'no'))
   watch(editorWidth, (w) => {
@@ -79,5 +84,14 @@ export const useSettingsStore = defineStore('settings', () => {
     .matchMedia('(prefers-color-scheme: dark)')
     .addEventListener('change', () => applyTheme(theme.value))
 
-  return { theme, captureKind, openAfterCapture, plainTimes, sortBy, sidebarHidden, editorWidth }
+  return {
+    theme,
+    captureKind,
+    openAfterCapture,
+    plainTimes,
+    stepReminders,
+    sortBy,
+    sidebarHidden,
+    editorWidth,
+  }
 })

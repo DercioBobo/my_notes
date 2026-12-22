@@ -5,6 +5,7 @@ import { db } from '@/db/db'
 import { inToday, todayItems } from '@/lib/today'
 import { useNow } from '@/composables/useNow'
 import { sortItems, type SortBy } from '@/lib/sortItems'
+import { firstReminderAt } from '@/lib/stepReminders'
 import { INBOX_ID, type ItemRecord, type ListRecord, type Scope, type ViewId } from '@/db/types'
 
 export const VIEW_TITLES: Record<ViewId, string> = {
@@ -19,7 +20,9 @@ export const VIEW_TITLES: Record<ViewId, string> = {
 }
 
 /** Has a reminder that still matters (not ticked off, not in the Trash). */
-export const isScheduled = (i: ItemRecord) => i.remindAt !== null && !i.completed && !i.deletedAt
+/** Has a reminder: its own, or on a checklist line in its note. */
+export const isScheduled = (i: ItemRecord) =>
+  !i.completed && !i.deletedAt && firstReminderAt(i) !== null
 
 /**
  * Read model of the local database. It mirrors IndexedDB through Dexie liveQuery, so any write
@@ -149,7 +152,7 @@ export const useDataStore = defineStore('data', () => {
         return {
           open: live
             .filter(isScheduled)
-            .sort((a, b) => (a.remindAt as number) - (b.remindAt as number)),
+            .sort((a, b) => (firstReminderAt(a) as number) - (firstReminderAt(b) as number)),
           completed: [],
         }
       case 'pinned':
