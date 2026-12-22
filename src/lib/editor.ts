@@ -3,12 +3,20 @@ import { type Editor, type Extensions } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import { Code } from '@tiptap/extension-code'
 import { CodeBlock } from '@tiptap/extension-code-block'
+import { Details, DetailsContent, DetailsSummary } from '@tiptap/extension-details'
+import { Image } from '@tiptap/extension-image'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
+import { TableKit } from '@tiptap/extension-table'
+import { BackgroundColor, Color, TextStyle } from '@tiptap/extension-text-style'
 import { Placeholder } from '@tiptap/extensions'
 import { TextSelection } from '@tiptap/pm/state'
 import type { JSONContent } from '@tiptap/vue-3'
+import { Callout } from './callout'
 import { isMultiline, toggleCodeBlock } from './codeBlock'
 import { copyText } from './clipboard'
+import { ImageDrop } from './noteImage'
+import { SlashCommand } from './slash'
+import { ToggleEnter } from './toggle'
 
 const COPY_ICON =
   '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>'
@@ -86,7 +94,10 @@ const NoteCode = Code.extend({
   },
 })
 
-export function noteExtensions(placeholder = 'Write a note…'): Extensions {
+export function noteExtensions(
+  placeholder = 'Write a note… (type / for more)',
+  { onImageError = () => {} }: { onImageError?: () => void } = {},
+): Extensions {
   return [
     StarterKit.configure({
       heading: { levels: [1, 2, 3] },
@@ -98,7 +109,33 @@ export function noteExtensions(placeholder = 'Write a note…'): Extensions {
     NoteCodeBlock,
     TaskList,
     TaskItem.configure({ nested: true }),
-    Placeholder.configure({ placeholder }),
+    TextStyle,
+    Color,
+    BackgroundColor,
+    Callout,
+    // Open/closed is saved, so a collapsed toggle stays collapsed on every device.
+    Details.configure({ persist: true, openWithoutDelay: true }),
+    DetailsSummary,
+    DetailsContent,
+    ToggleEnter,
+    TableKit.configure({ table: { resizable: false } }),
+    Image.configure({
+      allowBase64: true,
+      resize: {
+        enabled: true,
+        directions: ['bottom-right', 'bottom-left'],
+        minWidth: 60,
+        minHeight: 40,
+        alwaysPreserveAspectRatio: true,
+      },
+    }),
+    ImageDrop.configure({ onError: onImageError }),
+    SlashCommand,
+    Placeholder.configure({
+      placeholder: ({ node }) =>
+        node.type.name === 'detailsSummary' ? 'Toggle title' : placeholder,
+      includeChildren: true,
+    }),
   ]
 }
 

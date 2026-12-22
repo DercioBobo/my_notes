@@ -11,9 +11,12 @@ import {
   List,
   ListOrdered,
   ListTodo,
+  Palette,
   SquareCode,
+  Table,
 } from '@lucide/vue'
 import { modKey } from '@/lib/platform'
+import { NOTE_COLORS } from '@/lib/noteColors'
 
 const props = defineProps<{ editor: Editor }>()
 
@@ -101,12 +104,60 @@ const groups: Btn[][] = [
   ],
 ]
 
+// ------------------------------------------------------------ popovers
+/** Only one of link / colour / table is open at a time. */
+const open = ref<'color' | 'table' | null>(null)
+const toggle = (which: 'color' | 'table') => {
+  linkOpen.value = false
+  open.value = open.value === which ? null : which
+}
+
+// ------------------------------------------------------------ colour
+const textColor = () => props.editor.getAttributes('textStyle').color as string | undefined
+const bgColor = () => props.editor.getAttributes('textStyle').backgroundColor as string | undefined
+
+function setText(value: string | null) {
+  if (value) ed().setColor(value).run()
+  else ed().unsetColor().run()
+}
+function setBg(value: string | null) {
+  if (value) ed().setBackgroundColor(value).run()
+  else ed().unsetBackgroundColor().run()
+}
+
+// ------------------------------------------------------------ table
+const inTable = () => props.editor.isActive('table')
+
+function onTable() {
+  if (inTable()) toggle('table')
+  else {
+    open.value = null
+    ed().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()
+  }
+}
+
+const tableActions: { label: string; run: () => void; danger?: boolean }[] = [
+  { label: 'Add row above', run: () => ed().addRowBefore().run() },
+  { label: 'Add row below', run: () => ed().addRowAfter().run() },
+  { label: 'Add column left', run: () => ed().addColumnBefore().run() },
+  { label: 'Add column right', run: () => ed().addColumnAfter().run() },
+  { label: 'Header row on/off', run: () => ed().toggleHeaderRow().run() },
+  { label: 'Delete row', run: () => ed().deleteRow().run(), danger: true },
+  { label: 'Delete column', run: () => ed().deleteColumn().run(), danger: true },
+  {
+    label: 'Delete table',
+    run: () => (ed().deleteTable().run(), (open.value = null)),
+    danger: true,
+  },
+]
+
 // ------------------------------------------------------------ link popover
 const linkOpen = ref(false)
 const linkUrl = ref('')
 const linkInput = ref<HTMLInputElement | null>(null)
 
 async function openLink() {
+  open.value = null
   linkUrl.value = (props.editor.getAttributes('link').href as string | undefined) ?? ''
   linkOpen.value = true
   await nextTick()
@@ -149,7 +200,9 @@ function onLinkKey(e: KeyboardEvent) {
           :key="b.label"
           type="button"
           class="flex size-8 shrink-0 items-center justify-center rounded-full transition-colors"
-          :class="b.active() ? 'bg-accent text-on-accent' : 'text-muted hover:bg-fill hover:text-ink'"
+          :class="
+            b.active() ? 'bg-accent text-on-accent' : 'text-muted hover:bg-fill hover:text-ink'
+          "
           :aria-label="b.label"
           :aria-pressed="b.active()"
           :title="b.keys ? `${b.label} (${b.keys})` : b.label"
@@ -164,7 +217,9 @@ function onLinkKey(e: KeyboardEvent) {
         type="button"
         class="flex size-8 shrink-0 items-center justify-center rounded-full transition-colors"
         :class="
-          editor.isActive('link') ? 'bg-accent text-on-accent' : 'text-muted hover:bg-fill hover:text-ink'
+          editor.isActive('link')
+            ? 'bg-accent text-on-accent'
+            : 'text-muted hover:bg-fill hover:text-ink'
         "
         aria-label="Link"
         :aria-pressed="editor.isActive('link')"
@@ -174,7 +229,122 @@ function onLinkKey(e: KeyboardEvent) {
       >
         <Link :size="16" />
       </button>
+      <span class="mx-0.5 h-5 w-px shrink-0 bg-line" aria-hidden="true" />
+      <button
+        type="button"
+        class="flex size-8 shrink-0 items-center justify-center rounded-full transition-colors"
+        :class="
+          open === 'color' || textColor() || bgColor()
+            ? 'bg-accent-soft text-accent'
+            : 'text-muted hover:bg-fill hover:text-ink'
+        "
+        aria-label="Color"
+        :aria-expanded="open === 'color'"
+        title="Text and background color"
+        @mousedown.prevent
+        @click="toggle('color')"
+      >
+        <Palette :size="16" />
+      </button>
+      <button
+        type="button"
+        class="flex size-8 shrink-0 items-center justify-center rounded-full transition-colors"
+        :class="inTable() ? 'bg-accent text-on-accent' : 'text-muted hover:bg-fill hover:text-ink'"
+        :aria-label="inTable() ? 'Table options' : 'Insert table'"
+        :aria-expanded="inTable() ? open === 'table' : undefined"
+        :title="inTable() ? 'Table options' : 'Insert table'"
+        @mousedown.prevent
+        @click="onTable"
+      >
+        <Table :size="16" />
+      </button>
     </div>
+
+    <template v-if="open">
+      <div class="fixed inset-0 z-20" @mousedown.prevent @click="open = null" />
+      <Transition name="pop" appear>
+        <div
+          v-if="open === 'color'"
+          class="absolute top-full right-0 z-30 mt-2 w-[248px] rounded-2xl border border-line bg-raised p-3 shadow-xl"
+          @mousedown.prevent
+        >
+          <p class="mb-1.5 text-[11px] font-semibold tracking-wide text-muted uppercase">Text</p>
+          <div class="grid grid-cols-5 gap-1.5">
+            <button
+              type="button"
+              class="swatch"
+              :class="!textColor() ? 'ring-2 ring-accent' : ''"
+              aria-label="Default text color"
+              title="Default"
+              @click="setText(null)"
+            >
+              A
+            </button>
+            <button
+              v-for="c in NOTE_COLORS"
+              :key="c.name"
+              type="button"
+              class="swatch"
+              :class="textColor() === c.text ? 'ring-2 ring-accent' : ''"
+              :style="{ color: c.text }"
+              :aria-label="`${c.name} text`"
+              :title="c.name"
+              @click="setText(c.text)"
+            >
+              A
+            </button>
+          </div>
+          <p class="mt-3 mb-1.5 text-[11px] font-semibold tracking-wide text-muted uppercase">
+            Background
+          </p>
+          <div class="grid grid-cols-5 gap-1.5">
+            <button
+              type="button"
+              class="swatch"
+              :class="!bgColor() ? 'ring-2 ring-accent' : ''"
+              aria-label="No background"
+              title="None"
+              @click="setBg(null)"
+            >
+              A
+            </button>
+            <button
+              v-for="c in NOTE_COLORS"
+              :key="c.name"
+              type="button"
+              class="swatch"
+              :class="bgColor() === c.bg ? 'ring-2 ring-accent' : ''"
+              :style="{ background: c.bg }"
+              :aria-label="`${c.name} background`"
+              :title="c.name"
+              @click="setBg(c.bg)"
+            >
+              A
+            </button>
+          </div>
+        </div>
+        <div
+          v-else-if="open === 'table' && inTable()"
+          class="absolute top-full right-0 z-30 mt-2 w-52 rounded-2xl border border-line bg-raised p-1.5 shadow-xl"
+          role="menu"
+          aria-label="Table options"
+          @mousedown.prevent
+        >
+          <template v-for="(a, i) in tableActions" :key="a.label">
+            <div v-if="i === 5" class="mx-2 my-1 h-px bg-line" />
+            <button
+              type="button"
+              role="menuitem"
+              class="flex w-full items-center rounded-xl px-2.5 py-1.5 text-left text-[14px] hover:bg-fill"
+              :class="a.danger ? 'text-danger' : 'text-ink'"
+              @click="a.run"
+            >
+              {{ a.label }}
+            </button>
+          </template>
+        </div>
+      </Transition>
+    </template>
 
     <Transition name="pop">
       <form

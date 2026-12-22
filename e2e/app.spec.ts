@@ -372,3 +372,73 @@ test('resize the open item and collapse the sidebar; both are remembered', async
   await drag(-150)
   await page.screenshot({ path: 'test-results/panes.png' })
 })
+
+test('"/" opens a menu of blocks, colours, toggles, callouts and tables', async ({ page }, info) => {
+  await page.goto('/')
+  const capture = captureBar(page)
+  await capture.click()
+  await capture.fill('Planning')
+  await capture.press('Enter')
+  const note = page.getByRole('textbox', { name: 'Note', exact: true })
+  await expect(note).toBeFocused()
+
+  // Type "/", filter, pick with Enter.
+  await page.keyboard.type('Goals /head')
+  const menu = page.getByRole('listbox', { name: 'Insert block' })
+  await expect(menu).toBeVisible()
+  await expect(menu.getByRole('option').first()).toHaveText(/Heading 1/)
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await expect(menu).toHaveCount(0)
+  await expect(note.locator('h2')).toHaveText('Goals')
+
+  // Esc closes the menu, not the note.
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('/')
+  await expect(menu).toBeVisible()
+  await page.screenshot({ path: info.outputPath('slash-menu.png') })
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+  await expect(note).toBeFocused()
+  await page.keyboard.press('Backspace') // the '/' stays as text
+
+  // Colour the line, by clicking.
+  await page.keyboard.type('Launch in May /red')
+  await menu.getByRole('option', { name: 'Red', exact: true }).click()
+  await expect(note.locator('span[style*="--note-red"]').first()).toHaveText('Launch in May ')
+
+  // Callout, toggle and table.
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('Remember /callout')
+  await page.keyboard.press('Enter')
+  await expect(note.locator('[data-type="callout"]')).toContainText('Remember')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter') // empty line leaves the callout
+  await page.keyboard.type('More /toggle')
+  await page.keyboard.press('Enter')
+  await expect(note.locator('summary')).toHaveText('More ')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('Hidden text')
+  await note.locator('[data-type="details"] > button').click()
+  await expect(note.getByText('Hidden text')).toBeHidden()
+
+  await note.locator('h2').click()
+  await page.keyboard.press('End')
+  await page.keyboard.press('Enter')
+  await page.getByRole('button', { name: 'Insert table' }).click()
+  await expect(note.locator('table tr')).toHaveCount(3)
+  await page.getByRole('button', { name: 'Table options' }).click()
+  await page.getByRole('menuitem', { name: 'Add row below' }).click()
+  await expect(note.locator('table tr')).toHaveCount(4)
+  await page.screenshot({ path: info.outputPath('blocks.png'), fullPage: true })
+
+  // Everything is still there after a reload (once the list shows it is saved).
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('list', { name: 'Inbox items' })).toContainText('Hidden text')
+  await page.reload()
+  await page.getByRole('list', { name: 'Inbox items' }).getByText('Planning').click()
+  await expect(note.locator('table tr')).toHaveCount(4)
+  await expect(note.locator('[data-type="callout"]')).toContainText('Remember')
+  await expect(note.locator('span[style*="--note-red"]').first()).toHaveText('Launch in May ')
+  await expect(note.getByText('Hidden text')).toBeHidden()
+})

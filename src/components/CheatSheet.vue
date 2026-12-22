@@ -74,6 +74,8 @@ const groups: { title: string; rows: [string[], string][] }[] = [
   {
     title: 'Editor',
     rows: [
+      [['/'], 'Menu: headings, lists, toggle, callout, table, image, colours'],
+      [['/red', '/h2', '/table'], 'Filter the menu, then Enter'],
       [[modKey, 'B'], 'Bold'],
       [[modKey, 'I'], 'Italic'],
       [[modKey, 'Shift', '9'], 'Checklist'],

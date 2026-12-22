@@ -19,6 +19,7 @@ import ReminderPicker from './ReminderPicker.vue'
 import { INBOX_ID, type ItemRecord } from '@/db/types'
 import { daysLeftInTrash, discardIfBlank, setBody, updateItem } from '@/db/repo'
 import { NOTE_ATTRS, noteExtensions, readBody, showBody } from '@/lib/editor'
+import { slashMenuOpen } from '@/lib/slash'
 import { supabaseConfigured } from '@/sync/supabase'
 import { useSharesStore } from '@/stores/shares'
 import { relativeTime } from '@/lib/time'
@@ -139,11 +140,14 @@ onBeforeUnmount(() => {
 const editor = useEditor({
   content: props.item.body ?? '',
   editable: !props.item.deletedAt,
-  extensions: noteExtensions(),
+  extensions: noteExtensions(undefined, {
+    onImageError: () => ui.toast('Could not add that picture.'),
+  }),
   editorProps: {
     attributes: { ...NOTE_ATTRS, class: 'prose-note min-h-[45vh] pb-24' },
-    handleKeyDown: (_view, event) => {
-      if (event.key === 'Escape') {
+    handleKeyDown: (view, event) => {
+      // With the "/" menu open, Esc closes the menu, not the note.
+      if (event.key === 'Escape' && !slashMenuOpen(view.state)) {
         flushBody()
         emit('close')
         return true

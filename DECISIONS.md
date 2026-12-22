@@ -42,6 +42,11 @@ Choices made while building, where the brief left room. Each one picks the simpl
 - **Links** are added through a small inline field in the toolbar. `example.com` becomes `https://example.com`. Clicking a link while editing does not open it (so you can edit it).
 - **Enter in the title** jumps to the body. **Esc** closes the editor.
 - A plain-text copy of the body (`bodyText`) is saved next to the rich JSON, for search and list previews.
+- **"/" menu** (Tiptap Suggestion): opens after a space or at the start of a line (not in `and/or` or URLs, never in code). It closes at the next space, so ordinary typing is never caught; every entry has a one-word name or keyword (`/h2`, `/todo`, `/warning`, `/red`). Esc closes the menu and keeps the `/` as text. ClickUp-only entries (AI, whiteboard, slides, sub-pages, buttons, columns) were left out.
+- **Colours** are saved as CSS variables (`var(--note-red)`, `var(--note-red-bg)`), so one note looks right in light and dark mode and on the shared page. From the `/` menu a colour covers the whole line; the toolbar's colour button colours the selection. Like Word and Google Docs, the colour carries on to the next line after Enter.
+- **Callout**: a box around blocks with a kind (Info 💡, Warning ⚠️, Success ✅, Important ❗, Note 📝); clicking the icon changes the kind. **Toggle**: Tiptap Details, open/closed is saved in the note; Enter in its title goes into it (our own handler: Tiptap's measures the page, which broke on Android).
+- **Tables** have a header row; when the cursor is in one, the toolbar's table button shows row / column actions. Column resizing is off (fiddly on phones).
+- **Images** are stored inside the note as data URLs (work offline, sync with the note, need no storage bucket), shrunk first to at most 1600 px and WebP (JPEG on old Safari). Small GIFs/SVGs are kept as they are. Paste, drop or `/image`; drag a corner to resize.
 
 ## Layout
 
