@@ -1062,3 +1062,104 @@ test('a reminder on a checklist line: "@…" becomes a chip, shows on the row an
   await expect(note).toContainText('Visa @tomorrow 9am')
   await expect(chip).toHaveCount(0)
 })
+
+/** 'YYYY-MM-DD' of a date, `days` from today (local, as the app). */
+function dayFromToday(days: number) {
+  const d = new Date()
+  d.setDate(d.getDate() + days)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** Clicks something in the sidebar; phones open the drawer first. */
+async function openFromSidebar(page: Page, isMobile: boolean, selector: string) {
+  if (isMobile) await page.getByRole('button', { name: 'Show lists' }).click()
+  await page.locator(`${selector}:visible`).click()
+}
+
+/** Adds an item on the calendar's chosen day: the + sheet on phones, the bar on computers. */
+async function addOnDay(page: Page, isMobile: boolean, text: string) {
+  if (isMobile) {
+    await page.getByRole('button', { name: /^New item on / }).click()
+    await page.keyboard.type(text)
+    await page.keyboard.press('Enter')
+    await page.locator('[data-add-sheet-backdrop]').click({ position: { x: 20, y: 20 } })
+    return
+  }
+  await page.locator('[data-capture-input]').fill(text)
+  await page.locator('[data-capture-input]').press('Enter')
+}
+
+test('calendar: the days with their items, add on a day, open one, a week', async ({
+  page,
+  isMobile,
+}) => {
+  const tomorrow = dayFromToday(1)
+  await page.goto('/')
+  const capture = await readyCapture(page, isMobile)
+  await capture.fill('Dentist @tomorrow 3pm')
+  await capture.press('Enter')
+  await expect(page.getByRole('list', { name: 'Inbox items' })).toContainText('Dentist')
+
+  // From the sidebar (on phones, in the drawer).
+  await openFromSidebar(page, isMobile, '[data-calendar-link]')
+  await expect(page).toHaveURL(/\/calendar/)
+  await expect(page.getByRole('grid')).toBeVisible()
+
+  await page.goto(`/calendar?d=${tomorrow}&m=month`)
+  const cell = page.locator(`[data-day="${tomorrow}"]`)
+  await expect(cell.locator('[data-day-button]')).toHaveAttribute('aria-label', /, 1 item$/)
+  const dayList = page.locator('[data-day-list]')
+  await expect(dayList.locator('[data-cal-entry]')).toHaveCount(1)
+  await expect(dayList).toContainText('Dentist')
+  await expect(dayList).toContainText('3:00 PM · Inbox')
+
+  // Add on the chosen day: 9:00 when no time is typed.
+  await addOnDay(page, isMobile, 'Haircut')
+  await expect(dayList.locator('[data-cal-entry]')).toHaveCount(2)
+  await expect(dayList.locator('[data-cal-entry]').first()).toContainText('Haircut')
+  await expect(dayList.locator('[data-cal-entry]').first()).toContainText('9:00 AM')
+
+  // Open one, and back.
+  await dayList.getByText('Dentist', { exact: true }).click()
+  await expect(page.locator('#item-title')).toHaveValue('Dentist')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('complementary', { name: 'Editor' })).toHaveCount(0)
+  await expect(page).toHaveURL(new RegExp(`/calendar\\?d=${tomorrow}`))
+
+  // A week.
+  await page.getByRole('button', { name: 'week', exact: true }).click()
+  await expect(page.locator('[data-day-button]')).toHaveCount(7)
+  await page.getByRole('button', { name: 'Next week' }).click()
+  await page.getByRole('button', { name: 'Today', exact: true }).click()
+  await expect(page.locator(`[data-day="${dayFromToday(0)}"]`)).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+})
+
+test('calendar on a computer: the bar adds on the chosen day; drag to another day, Undo', async ({
+  page,
+  isMobile,
+}) => {
+  // eslint-disable-next-line playwright/no-skipped-test -- dragging is for computers
+  test.skip(isMobile, 'Computers')
+  const [tomorrow, after] = [dayFromToday(1), dayFromToday(2)]
+  await page.goto(`/calendar?d=${tomorrow}&m=week`)
+  await expect(page.locator('[data-capture-input]')).toHaveAttribute(
+    'placeholder',
+    /^New task on .*9:00 AM$/,
+  )
+  await addOnDay(page, false, 'Dentist @tomorrow 3pm')
+  const dayList = page.locator('[data-day-list]')
+  await expect(dayList).toContainText('3:00 PM · Inbox')
+  // A week may end tomorrow: the day after is then the next week's.
+  await page.goto(`/calendar?d=${tomorrow}&m=month`)
+  const chip = page.locator(`[data-day="${tomorrow}"] [data-cal-chip]`, { hasText: 'Dentist' })
+  await chip.dragTo(page.locator(`[data-day="${after}"]`))
+  await expect(page.getByText(/^Moved “Dentist” to /)).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`d=${after}`))
+  await expect(dayList).toContainText('Dentist')
+  await expect(dayList).toContainText('3:00 PM')
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(chip).toBeVisible()
+})

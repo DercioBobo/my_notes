@@ -17,6 +17,9 @@ const props = defineProps<{
   forceKind?: ItemKind
   /** In the Today view everything goes to Today anyway. */
   inToday: boolean
+  /** The Calendar: the chosen day, when the text gives no time. */
+  defaultRemindAt?: number
+  hint?: string
 }>()
 const emit = defineEmits<{ close: []; saved: [result: CaptureResult, stay: boolean] }>()
 const ui = useUiStore()
@@ -158,6 +161,8 @@ const panelStyle = computed(() => ({
           :default-list-id="props.defaultListId"
           :force-kind="props.forceKind"
           :plan-today="props.inToday || today"
+          :default-remind-at="props.defaultRemindAt"
+          :hint="props.hint"
           suggest-up
           @saved="onSaved"
           @escape="emit('close')"

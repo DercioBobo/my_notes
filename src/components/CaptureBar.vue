@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { CircleCheck, CornerDownLeft, Inbox, Mic, Plus, Square, StickyNote } from '@lucide/vue'
 import { listen, voiceAvailable, type Listening } from '@/lib/voice'
 import CaptureChips from './CaptureChips.vue'
-import { captureItem, type CaptureResult } from '@/db/repo'
+import { captureItem, setReminder, type CaptureResult } from '@/db/repo'
 import { INBOX_ID, type ItemKind } from '@/db/types'
 import { parseCapture, tagAtCaret } from '@/lib/parseCapture'
 import { formatWhen } from '@/lib/when'
@@ -26,6 +26,10 @@ const props = withDefaults(
     planToday?: boolean
     /** List suggestions above the bar (the phone sheet sits at the bottom). */
     suggestUp?: boolean
+    /** The reminder when the text gives none (the Calendar: the chosen day). */
+    defaultRemindAt?: number
+    /** Text shown when empty, instead of "New task in Inbox". */
+    hint?: string
   }>(),
   {
     defaultListId: INBOX_ID,
@@ -33,6 +37,8 @@ const props = withDefaults(
     forceKind: undefined,
     planToday: false,
     suggestUp: false,
+    defaultRemindAt: undefined,
+    hint: undefined,
   },
 )
 const emit = defineEmits<{
@@ -92,7 +98,7 @@ function setEntryKind(k: ItemKind) {
   entryKind.value = k
   focus()
 }
-const placeholder = computed(() => `New ${baseKind.value} in ${targetName.value}`)
+const placeholder = computed(() => props.hint ?? `New ${baseKind.value} in ${targetName.value}`)
 const whenLabel = computed(() => {
   const p = parsed.value
   if (p?.remindAt == null) return null
@@ -195,6 +201,10 @@ async function save(stay = false) {
     if (!result) {
       text.value = value
       return
+    }
+    if (props.defaultRemindAt !== undefined && result.item.remindAt === null) {
+      await setReminder(result.item.id, props.defaultRemindAt)
+      result.item.remindAt = props.defaultRemindAt
     }
     emit('saved', result, stay)
   } catch (e) {

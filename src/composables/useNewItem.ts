@@ -12,7 +12,7 @@ import { TABS_QUERY } from '@/composables/useItemActions'
  * iPhone shows the keyboard only when a field takes focus during the tap itself, and the editor
  * opens a moment later. A hidden field holds the keyboard until then.
  */
-function holdKeyboard() {
+export function holdKeyboard() {
   if (!window.matchMedia('(pointer: coarse)').matches) return
   const el = document.createElement('input')
   el.setAttribute('aria-hidden', 'true')

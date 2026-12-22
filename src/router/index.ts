@@ -19,6 +19,12 @@ const router = createRouter({
       component: () => import('@/views/MainView.vue'),
     },
     {
+      // ?d=2026-12-28 (the chosen day) &m=month|week
+      path: '/calendar/:itemId?',
+      name: 'calendar',
+      component: () => import('@/views/CalendarView.vue'),
+    },
+    {
       // Share → My Notes (Android): see public/push-sw.js and the manifest's share_target.
       path: '/share',
       name: 'share',

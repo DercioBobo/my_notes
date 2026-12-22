@@ -142,6 +142,14 @@ Choices made while building, where the brief left room. Each one picks the simpl
 - They ring like the item's own (in the app, and as a push when it is closed): the line's text as the title, the note's title below. No snooze buttons on them (snooze moves the item's own reminder). The note shows in Scheduled and Today by its earliest reminder, and its row shows the first line reminder ("Book flights · Tomorrow 9:00 AM").
 - The server reads them from the note too (jsonpath over the note in my_notes_due_reminders, with a partial index so only notes that have one are read); each is pushed once (key "item#line").
 
+## Calendar (2026-12-22)
+
+- A Calendar page (sidebar, under the cards; /calendar?d=YYYY-MM-DD&m=month|week, an open item at /calendar/<id>). Month or week, weeks start on Monday, the chosen day's items listed beside the grid (computer) or under it (phone). Phones show dots in the grid and start in Week; computers show the titles (month) or time and title (week).
+- What is on a day: an item's own reminder (done ones faded), the later times of a repeating one (worked out from the rule, not saved, as far as the calendar shows), reminders on checklist lines ("in Trip"), and items added to that day without a time ("Any time").
+- Adding: the capture bar on the page (computer) or + (phone, the add sheet) makes the item in the Inbox with a reminder at 9:00 on the chosen day (today after 9:00: the next whole hour) when the text gives no time; anything typed (#list, @friday 3pm…) still wins.
+- Moving (computer): drag an item, or a checklist line's reminder, to another day; it keeps its time, with Undo. Not the later times of a repeating one (they follow the rule) nor "Any time" items. Phones change the date in the item.
+- No server change: it is all from what the app already has. Not done: Google Calendar sync, events with an end time (see the calendar subscription link in PROGRESS as a possible next step).
+
 ## Passwords
 
 - **Change password** asks for the current password and checks it with a real sign-in before changing, so an unlocked device left open can't change it silently.

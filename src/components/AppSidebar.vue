@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   CalendarClock,
+  CalendarDays,
   Sun,
   SquareCheck,
   CircleCheck,
@@ -60,6 +61,11 @@ const views: { id: ViewId; label: string; icon: typeof Layers; color: string }[]
 
 function viewCount(id: ViewId) {
   return data.counts[id]
+}
+
+function openCalendar() {
+  router.push({ name: 'calendar' })
+  ui.sidebarOpen = false
 }
 
 function go(scope: Scope) {
@@ -187,7 +193,9 @@ const syncDot = computed(
             <span
               class="flex size-7 items-center justify-center rounded-full"
               :style="{
-                background: isCurrent({ kind: 'view', id: v.id }) ? 'rgb(255 255 255 / .25)' : v.color,
+                background: isCurrent({ kind: 'view', id: v.id })
+                  ? 'rgb(255 255 255 / .25)'
+                  : v.color,
               }"
             >
               <component :is="v.icon" :size="15" class="text-white" />
@@ -203,6 +211,29 @@ const syncDot = computed(
           >
         </button>
       </div>
+
+      <button
+        type="button"
+        class="flex w-full items-center gap-2.5 rounded-2xl p-3 text-left transition-colors"
+        :class="
+          route.name === 'calendar'
+            ? 'bg-accent text-on-accent'
+            : 'bg-surface/70 text-ink hover:bg-surface dark:bg-white/5 dark:hover:bg-white/10'
+        "
+        :aria-current="route.name === 'calendar' ? 'page' : undefined"
+        data-calendar-link
+        @click="openCalendar"
+      >
+        <span
+          class="flex size-7 items-center justify-center rounded-full"
+          :style="{
+            background: route.name === 'calendar' ? 'rgb(255 255 255 / .25)' : 'var(--c-teal)',
+          }"
+        >
+          <CalendarDays :size="15" class="text-white" />
+        </span>
+        <span class="flex-1 text-[13px] font-semibold">Calendar</span>
+      </button>
 
       <div class="mt-4 mb-1 flex items-center justify-between">
         <h2 class="section-label">My Lists</h2>
@@ -283,12 +314,7 @@ const syncDot = computed(
       }}</RouterLink>
     </div>
 
-    <ListDialog
-      :open="dialogOpen"
-      :list="editing"
-      @close="dialogOpen = false"
-      @saved="onSaved"
-    />
+    <ListDialog :open="dialogOpen" :list="editing" @close="dialogOpen = false" @saved="onSaved" />
   </nav>
 </template>
 
