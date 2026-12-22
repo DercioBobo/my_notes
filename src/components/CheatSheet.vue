@@ -13,7 +13,7 @@ const groups: { title: string; rows: [string[], string][] }[] = [
       [[modKey, 'K'], 'Search'],
       [['N'], 'New item (jump to capture bar)'],
       [['/'], 'New item (jump to capture bar)'],
-      [['C'], 'New empty item, opened (the + button)'],
+      [['C'], 'New item (the + button): a task in the capture bar, a note opened'],
       [[modKey, '\\'], 'Hide or show the sidebar'],
       [[modKey, ','], 'Settings'],
       [['?'], 'Show these shortcuts'],

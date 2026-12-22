@@ -113,7 +113,7 @@ Choices made while building, where the brief left room. Each one picks the simpl
 
 ## New tasks are only saved; subtasks (2026-12-22)
 
-- Enter opens a new item only when it is a **note** (you usually go on writing a note; a task is usually just its title). The setting is now "Open new notes right away". The hint in the capture bar follows the kind being typed.
+- Enter opens a new item only when it is a **note** (you usually go on writing a note; a task is usually just its title). The setting is now "Open new notes right away". The hint in the capture bar follows the kind being typed. The + button and the C key follow the same rule: making tasks, they put the cursor in the capture bar (Enter saves the task); making notes (or in the Notes view), they open an empty note. The + in the editor tabs still opens an empty item.
 - **Subtasks are the checklist in the note**, not separate items: nothing new to sync, and they stay where they are written. The row shows done/total; when the last box of an open task is ticked, a message offers to tick the task off (it never happens by itself: the list may not be finished).
 
 ## Passwords

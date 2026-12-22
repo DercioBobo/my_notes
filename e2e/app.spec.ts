@@ -284,12 +284,28 @@ test('Enter saves a note and opens it, ready to type; a task is only saved', asy
   await expect(page.getByRole('complementary', { name: 'Editor' })).toHaveCount(0)
 })
 
-test('the + button opens an empty item, and leaves nothing behind when unused', async ({
+test('the + button: a task is typed in the capture bar, a note opens empty and leaves nothing behind', async ({
   page,
 }) => {
   await page.goto('/')
   const rows = page.getByRole('list', { name: 'Inbox items' }).getByRole('listitem')
   const plus = page.getByRole('button', { name: 'New item', exact: true })
+  const editor = page.getByRole('complementary', { name: 'Editor' })
+
+  // Making tasks: + puts the cursor in the capture bar; Enter only saves.
+  const capture = captureBar(page)
+  await page.getByRole('heading', { level: 1 }).click()
+  await plus.click()
+  await expect(capture).toBeFocused()
+  await expect(editor).toHaveCount(0)
+  await page.keyboard.type('Quick task')
+  await page.keyboard.press('Enter')
+  await expect(rows).toContainText('Quick task')
+  await expect(editor).toHaveCount(0)
+  await page.locator('[data-capture-kind]').click() // now making notes
+  await page.getByRole('list', { name: 'Inbox items' }).getByRole('checkbox').click()
+  await expect(rows).toHaveCount(0)
+
   await plus.click()
   await expect(page.locator('#item-title')).toBeFocused()
   await page.keyboard.press('Escape')

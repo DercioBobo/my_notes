@@ -41,7 +41,12 @@ export function useNewItem() {
     await router.push(scopeRoute(scope, id))
   }
 
-  /** The + button and the C key: an empty item, opened with the cursor in its title. */
+  /**
+   * The + button and the C key. A note: an empty note, opened with the cursor in its title.
+   * A task: the cursor goes to the capture bar instead (a task is usually just its title, and
+   * Enter there saves it without opening, like any captured task).
+   * `newTab` (the tabs' + button) always opens an empty item.
+   */
   async function createAndOpen(newTab = false) {
     holdKeyboard()
     const inList = route.name === 'list' || route.name === 'view'
@@ -51,10 +56,19 @@ export function useNewItem() {
       scope = { kind: 'list', id: INBOX_ID }
     }
     const view = scope.kind === 'view' ? scope.id : null
+    const kind = view === 'notes' ? 'note' : settings.captureKind
+    if (kind === 'task' && !newTab) {
+      // Completed, Trash and Settings have no capture bar: the Inbox has.
+      if (!document.querySelector('[data-capture-input]')) {
+        await router.push(scopeRoute({ kind: 'list', id: INBOX_ID }))
+      }
+      ui.focusCapture()
+      return
+    }
     try {
       const item = await createBlankItem(
         scope.kind === 'list' && data.listExists(scope.id) ? scope.id : INBOX_ID,
-        view === 'notes' ? 'note' : settings.captureKind,
+        kind,
         view === 'pinned',
       )
       ui.blankItems.add(item.id)
