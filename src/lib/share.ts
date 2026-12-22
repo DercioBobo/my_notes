@@ -69,6 +69,13 @@ export async function fetchShared(token: string): Promise<SharedNote | null> {
   return data ? fromRaw(data as RawNote) : null
 }
 
+/** The note (with its pictures) is over the 20 MB a guest may save. */
+export class NoteTooBig extends Error {
+  constructor() {
+    super('This note is too big to save (20 MB with its pictures). Remove a picture.')
+  }
+}
+
 export async function saveShared(
   token: string,
   edit: { title: string; body: JSONContent | null; text: string },
@@ -82,7 +89,8 @@ export async function saveShared(
     p_body_text: edit.text,
     p_base: base,
   })
-  if (error) throw new Error(error.message)
+  if (error)
+    throw error.message.includes('NOTE_TOO_BIG') ? new NoteTooBig() : new Error(error.message)
   const r = data as { status: SaveResult['status']; note?: RawNote }
   return r.note
     ? { status: r.status as 'saved' | 'conflict', note: fromRaw(r.note) }

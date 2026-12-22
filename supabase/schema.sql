@@ -146,16 +146,23 @@ create policy "Owner can do everything" on public.shares
 revoke all on public.shares from anon;
 grant select, insert, update, delete on public.shares to authenticated;
 
+-- These used to return jsonb. json (text) is much faster for notes with pictures: building a
+-- 6 MB jsonb took about 2 s, past the 3 s a guest's request may take. Return types can't be
+-- changed in place, so the old versions are dropped first (grants are given again below).
+drop function if exists public.get_shared_note(text);
+drop function if exists public.update_shared_note(text, text, jsonb, text, bigint);
+drop function if exists public.my_notes_shared_json(public.items, boolean);
+
 -- What a guest may see of an item (never the owner, the list, the reminder…).
 create or replace function public.my_notes_shared_json(i public.items, p_can_edit boolean)
-returns jsonb
+returns json
 language sql
 immutable
 set search_path = ''
 as $$
-  select jsonb_build_object(
+  select json_build_object(
     'title', i.title,
-    'body', i.body,
+    'body', i.body::json,
     'kind', i.kind,
     'completed', i.completed,
     'updated_at', i.updated_at,
@@ -165,7 +172,7 @@ $$;
 
 -- Reads a shared item. Null when the link is wrong or stopped, or the item is in the Trash.
 create or replace function public.get_shared_note(p_token text)
-returns jsonb
+returns json
 language sql
 stable
 security definer
@@ -187,7 +194,7 @@ create or replace function public.update_shared_note(
   p_body_text text,
   p_base bigint
 )
-returns jsonb
+returns json
 language plpgsql
 security definer
 set search_path = ''
@@ -199,30 +206,32 @@ declare
 begin
   select * into s from public.shares where token = p_token;
   if not found then
-    return jsonb_build_object('status', 'gone');
+    return json_build_object('status', 'gone');
   end if;
   if not s.can_edit then
-    return jsonb_build_object('status', 'denied');
+    return json_build_object('status', 'denied');
   end if;
 
   select * into i from public.items
     where user_id = s.user_id and id = s.item_id and deleted_at is null and not purged
     for update;
   if not found then
-    return jsonb_build_object('status', 'gone');
+    return json_build_object('status', 'gone');
   end if;
   if p_base is distinct from i.updated_at then
-    return jsonb_build_object('status', 'conflict', 'note', public.my_notes_shared_json(i, true));
+    return json_build_object('status', 'conflict', 'note', public.my_notes_shared_json(i, true));
   end if;
 
   if new_body is not null
      and (jsonb_typeof(new_body) <> 'object' or new_body ->> 'type' is distinct from 'doc') then
     raise exception 'Invalid note';
   end if;
+  -- Pictures are stored inside the note (about 0.1–0.5 MB each), so the note itself may be
+  -- big; its plain text may not.
   if length(coalesce(p_title, '')) > 2000
-     or octet_length(coalesce(new_body::text, '')) > 1000000
+     or octet_length(coalesce(new_body::text, '')) > 20000000
      or octet_length(coalesce(p_body_text, '')) > 1000000 then
-    raise exception 'This note is too long';
+    raise exception 'NOTE_TOO_BIG';
   end if;
 
   update public.items set
@@ -232,7 +241,7 @@ begin
     updated_at = greatest((extract(epoch from clock_timestamp()) * 1000)::bigint, i.updated_at + 1)
   where user_id = i.user_id and id = i.id
   returning * into i;
-  return jsonb_build_object('status', 'saved', 'note', public.my_notes_shared_json(i, true));
+  return json_build_object('status', 'saved', 'note', public.my_notes_shared_json(i, true));
 end;
 $$;
 

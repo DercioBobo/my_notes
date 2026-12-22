@@ -60,6 +60,7 @@ Each phase ends with: lint, type check, unit tests, build, and a git commit.
 - **Push notifications (2026-12-22)**: reminders reach phones and browsers when the app is closed. Settings → Reminders → "When My Notes is closed" (iPhone: after Add to Home Screen). Server: `push_subscriptions` and `reminder_pushes` tables, the `send-reminders` Edge Function, a `pg_cron` job every 30 s that only calls it when something is due. `node scripts/setup-push.mjs` sets it all up; it was run on the real project the same day. Checked for real: a push through Google's push service shown by the service worker (title, tag, link); and the whole chain with a throwaway account (due reminder → job → function → Chrome notification 9 s later, sent once), after which the account was deleted.
   - Bug found and fixed: the function was refused access to `push_subscriptions` (new tables get no rights by default); `schema.sql` now grants them.
   - Not tried yet: a real iPhone (home-screen app) and an Android phone.
+- **Bigger shared notes (2026-12-22)**: a guest may now save a note of up to 20 MB with its pictures (was 1 MB), and the share functions return `json` instead of `jsonb` (building a 6 MB `jsonb` took about 2 s; now 0.05 s), so notes with pictures open for guests. Over the limit the guest page says so instead of retrying for ever. Measured on the real project: guest saves of up to about 2 MB (about 8 photos) work; 3–4 MB sometimes hit the 3 s limit Supabase gives anonymous requests. See Known problems.
 
 ## Known problems / not verified
 
@@ -70,6 +71,7 @@ Each phase ends with: lint, type check, unit tests, build, and a git commit.
 5. **iPhone**: the keyboard doesn't pop up automatically on launch (iOS only allows it after a tap). Tap the capture bar.
 6. **Windows SmartScreen** warns about the unsigned installer the first time ("More info → Run anyway").
 7. **Content-Security-Policy** in the desktop app is Tauri's default (none).
+8. **Notes with many pictures are slow to save**: pictures are stored inside the note, and this database writes about 1 MB per second. A guest's save can fail from about 3 MB (around 12 photos); your own sync from about 8 MB in one note. The real fix is to keep pictures in Supabase Storage and only a link in the note.
 
 ## Next steps
 

@@ -10,7 +10,7 @@ import { CircleCheck, Eye, FileX, PencilLine, StickyNote } from '@lucide/vue'
 import EditorToolbar from '@/components/EditorToolbar.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import { NOTE_ATTRS, noteExtensions, readBody, showBody } from '@/lib/editor'
-import { fetchShared, saveShared, type SharedNote } from '@/lib/share'
+import { fetchShared, NoteTooBig, saveShared, type SharedNote } from '@/lib/share'
 
 const SAVE_MS = 700
 const REFRESH_MS = 10_000
@@ -24,7 +24,7 @@ const phase = ref<'loading' | 'ready' | 'gone' | 'offline'>('loading')
 const note = shallowRef<SharedNote | null>(null)
 /** The newer version, when someone else changed the item while you were typing. */
 const conflict = shallowRef<SharedNote | null>(null)
-const status = ref<'saved' | 'saving' | 'error' | null>(null)
+const status = ref<'saved' | 'saving' | 'error' | 'too-big' | null>(null)
 const locked = ref(false)
 
 const title = ref('')
@@ -119,8 +119,13 @@ async function save() {
       }
     }
   } catch (e) {
-    console.warn('Could not save the shared note', e)
     dirty = true
+    if (e instanceof NoteTooBig) {
+      // Trying again won't help: wait for the next change (e.g. a picture removed).
+      status.value = 'too-big'
+      return
+    }
+    console.warn('Could not save the shared note', e)
     status.value = 'error'
     saveSoon(RETRY_MS)
   } finally {
@@ -218,6 +223,8 @@ const statusText = computed(() => {
   if (conflict.value) return 'Not saved'
   if (status.value === 'saved') return 'Saved'
   if (status.value === 'saving') return 'Saving…'
+  if (status.value === 'too-big')
+    return 'Not saved: too big (20 MB with pictures). Remove a picture.'
   return status.value === 'error' ? 'Not saved. Trying again…' : ''
 })
 </script>
@@ -247,7 +254,7 @@ const statusText = computed(() => {
           </span>
           <span
             class="flex-1 text-right"
-            :class="status === 'error' ? 'text-danger' : ''"
+            :class="status === 'error' || status === 'too-big' ? 'text-danger' : ''"
             role="status"
             >{{ statusText }}</span
           >
