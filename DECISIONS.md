@@ -116,6 +116,11 @@ Choices made while building, where the brief left room. Each one picks the simpl
 - Enter opens a new item only when it is a **note** (you usually go on writing a note; a task is usually just its title). The setting is now "Open new notes right away". The hint in the capture bar follows the kind being typed. The + button and the C key follow the same rule: making tasks, they put the cursor in the capture bar (Enter saves the task); making notes (or in the Notes view), they open an empty note. The + in the editor tabs still opens an empty item.
 - **Subtasks are the checklist in the note**, not separate items: nothing new to sync, and they stay where they are written. The row shows done/total; when the last box of an open task is ticked, a message offers to tick the task off (it never happens by itself: the list may not be finished).
 
+## Tables and the Tasks card (2026-12-22)
+
+- **Tables have their own controls** (TableControls.vue), besides the toolbar's Table menu: a handle above the current column and one left of the current row open a menu (add before/after, header row on/off, delete row/column/table); thin + bars under and beside the table add a row or a column at the end and put the cursor in it. The current cell is the one under the mouse (computer) or with the cursor (phones). Column edges are dragged to resize (computer only: prosemirror-tables needs a mouse); widths are saved in the note.
+- **Tasks card**: open tasks from every list (ticked-off ones in its Completed section). Typing there makes tasks. The cards are now two per row: Today | Scheduled, All | Pinned, Tasks | Notes, Completed | Trash.
+
 ## Passwords
 
 - **Change password** asks for the current password and checks it with a real sign-in before changing, so an unlocked device left open can't change it silently.

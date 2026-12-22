@@ -56,7 +56,7 @@ export function useNewItem() {
       scope = { kind: 'list', id: INBOX_ID }
     }
     const view = scope.kind === 'view' ? scope.id : null
-    const kind = view === 'notes' ? 'note' : settings.captureKind
+    const kind = view === 'notes' ? 'note' : view === 'tasks' ? 'task' : settings.captureKind
     if (kind === 'task' && !newTab) {
       // Completed, Trash and Settings have no capture bar: the Inbox has.
       if (!document.querySelector('[data-capture-input]')) {

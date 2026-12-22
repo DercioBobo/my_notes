@@ -118,7 +118,8 @@ export function noteExtensions(
     DetailsSummary,
     DetailsContent,
     ToggleEnter,
-    TableKit.configure({ table: { resizable: false } }),
+    // Columns are resized by dragging their edge (computer); see TableControls.vue for the rest.
+    TableKit.configure({ table: { resizable: true, cellMinWidth: 60, lastColumnResizable: false } }),
     Image.configure({
       allowBase64: true,
       resize: {

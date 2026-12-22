@@ -66,7 +66,7 @@ export interface ItemRecord extends SyncFields {
   purged: boolean
 }
 
-export type ViewId = 'today' | 'all' | 'scheduled' | 'pinned' | 'notes' | 'completed' | 'trash'
+export type ViewId = 'today' | 'all' | 'scheduled' | 'pinned' | 'tasks' | 'notes' | 'completed' | 'trash'
 
 export type Scope = { kind: 'list'; id: string } | { kind: 'view'; id: ViewId }
 

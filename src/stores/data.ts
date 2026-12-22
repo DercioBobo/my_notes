@@ -11,6 +11,7 @@ export const VIEW_TITLES: Record<ViewId, string> = {
   all: 'All',
   scheduled: 'Scheduled',
   pinned: 'Pinned',
+  tasks: 'Tasks',
   notes: 'Notes',
   completed: 'Completed',
   trash: 'Trash',
@@ -101,6 +102,7 @@ export const useDataStore = defineStore('data', () => {
     let all = 0
     let pinned = 0
     let scheduled = 0
+    let tasks = 0
     let notes = 0
     let completed = 0
     let trash = 0
@@ -120,10 +122,11 @@ export const useDataStore = defineStore('data', () => {
       if (item.pinned) pinned++
       if (isScheduled(item)) scheduled++
       if (item.kind === 'note') notes++
+      else tasks++
       const id = effectiveListId(item)
       perList.set(id, (perList.get(id) ?? 0) + 1)
     }
-    return { perList, today, all, scheduled, pinned, notes, completed, trash }
+    return { perList, today, all, scheduled, pinned, tasks, notes, completed, trash }
   })
 
   /** Items for a list or view: `open` is the main list, `completed` the collapsed section. */
@@ -150,6 +153,8 @@ export const useDataStore = defineStore('data', () => {
         }
       case 'pinned':
         return split(live.filter((i) => i.pinned))
+      case 'tasks':
+        return split(live.filter((i) => i.kind === 'task'))
       case 'notes':
         return split(live.filter((i) => i.kind === 'note'))
       case 'completed':

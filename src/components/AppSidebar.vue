@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import {
   CalendarClock,
   Sun,
+  SquareCheck,
   CircleCheck,
   Ellipsis,
   Inbox,
@@ -46,10 +47,12 @@ const current = computed<Scope | null>(() =>
 const isCurrent = (s: Scope) => !!current.value && sameScope(current.value, s)
 
 const views: { id: ViewId; label: string; icon: typeof Layers; color: string }[] = [
+  // Two per row: Today | Scheduled, All | Pinned, Tasks | Notes, Completed | Trash.
   { id: 'today', label: 'Today', icon: Sun, color: 'var(--c-blue)' },
-  { id: 'all', label: 'All', icon: Layers, color: 'var(--c-gray)' },
   { id: 'scheduled', label: 'Scheduled', icon: CalendarClock, color: 'var(--c-red)' },
+  { id: 'all', label: 'All', icon: Layers, color: 'var(--c-gray)' },
   { id: 'pinned', label: 'Pinned', icon: Pin, color: 'var(--c-orange)' },
+  { id: 'tasks', label: 'Tasks', icon: SquareCheck, color: 'var(--c-purple)' },
   { id: 'notes', label: 'Notes', icon: StickyNote, color: 'var(--c-yellow)' },
   { id: 'completed', label: 'Completed', icon: CircleCheck, color: 'var(--c-green)' },
   { id: 'trash', label: 'Trash', icon: Trash2, color: 'var(--c-gray)' },
@@ -173,7 +176,6 @@ const syncDot = computed(
           type="button"
           class="flex flex-col gap-2 rounded-2xl p-3 text-left transition-colors"
           :class="[
-            v.id === 'today' ? 'col-span-2' : '',
             isCurrent({ kind: 'view', id: v.id })
               ? 'bg-accent text-on-accent'
               : 'bg-surface/70 text-ink hover:bg-surface dark:bg-white/5 dark:hover:bg-white/10',

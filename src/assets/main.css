@@ -394,6 +394,30 @@
 .prose-note td > p {
   margin: 0;
 }
+/* dragging a column edge (TableKit resizing) */
+.prose-note .column-resize-handle {
+  @apply pointer-events-none absolute top-0 -right-0.5 -bottom-px w-1 bg-accent;
+  z-index: 2;
+}
+.prose-note.resize-cursor {
+  cursor: col-resize;
+}
+/* handles and + bars on the table (TableControls.vue) */
+.table-handle,
+.table-add {
+  @apply pointer-events-auto rounded-md text-faint transition-colors;
+}
+.table-handle {
+  @apply bg-fill hover:bg-accent hover:text-white;
+}
+.table-add {
+  @apply opacity-60 hover:bg-accent-soft hover:text-accent hover:opacity-100;
+}
+@media (pointer: coarse) {
+  .table-add {
+    @apply opacity-100;
+  }
+}
 .prose-note .selectedCell::after {
   content: '';
   @apply pointer-events-none absolute inset-0 bg-accent-soft;

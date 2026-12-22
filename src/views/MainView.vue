@@ -17,6 +17,7 @@ import {
   Pin,
   Plus,
   Search,
+  SquareCheck,
   StickyNote,
   Sun,
   Trash2,
@@ -81,6 +82,7 @@ const color = computed(() => {
     all: 'var(--ink)',
     scheduled: 'var(--c-red)',
     pinned: 'var(--c-orange)',
+    tasks: 'var(--c-purple)',
     notes: 'var(--c-yellow)',
     completed: 'var(--c-green)',
     trash: 'var(--muted)',
@@ -106,10 +108,12 @@ const canCapture = computed(
 )
 const defaultListId = computed(() => (scope.value.kind === 'list' ? scope.value.id : INBOX_ID))
 const showListBadge = computed(() => scope.value.kind === 'view')
-/** The Notes view only makes notes. */
-const forceKind = computed(() =>
-  scope.value.kind === 'view' && scope.value.id === 'notes' ? ('note' as const) : undefined,
-)
+/** The Notes view only makes notes, the Tasks view only tasks. */
+const forceKind = computed(() => {
+  const s = scope.value
+  if (s.kind !== 'view') return undefined
+  return s.id === 'notes' ? ('note' as const) : s.id === 'tasks' ? ('task' as const) : undefined
+})
 const isTrash = computed(() => scope.value.kind === 'view' && scope.value.id === 'trash')
 
 // A list that no longer exists (deleted here or on another device) -> back to the Inbox.
@@ -221,6 +225,7 @@ function onSaved(result: CaptureResult, stay: boolean) {
         s.id === 'today' ||
         (s.id === 'pinned' && result.item.pinned) ||
         (s.id === 'notes' && result.item.kind === 'note') ||
+        (s.id === 'tasks' && result.item.kind === 'task') ||
         (s.id === 'scheduled' && result.item.remindAt !== null)))
   if (!visibleHere) {
     ui.toast(`Saved to ${result.listName}`, {
@@ -312,6 +317,11 @@ const empty = computed(() => {
       icon: CalendarClock,
       title: 'No reminders',
       text: 'Add @tomorrow 9am (or @fri, @20/12 18:00, @in 2h) to an item, or press R on a selected item.',
+    },
+    tasks: {
+      icon: SquareCheck,
+      title: 'No open tasks',
+      text: 'Type above to add one. Ticked-off tasks are kept below and in Completed.',
     },
     notes: {
       icon: StickyNote,

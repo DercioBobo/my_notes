@@ -28,6 +28,7 @@ export function useGlobalShortcuts() {
       { kind: 'view', id: 'all' },
       { kind: 'view', id: 'scheduled' },
       { kind: 'view', id: 'pinned' },
+      { kind: 'view', id: 'tasks' },
       { kind: 'view', id: 'notes' },
       { kind: 'view', id: 'completed' },
       { kind: 'view', id: 'trash' },

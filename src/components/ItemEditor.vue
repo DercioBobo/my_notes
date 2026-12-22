@@ -16,6 +16,7 @@ import {
 import EditorToolbar from './EditorToolbar.vue'
 import RoundCheck from './RoundCheck.vue'
 import ReminderPicker from './ReminderPicker.vue'
+import TableControls from './TableControls.vue'
 import { INBOX_ID, type ItemRecord } from '@/db/types'
 import { daysLeftInTrash, discardIfBlank, setBody, updateItem } from '@/db/repo'
 import { checklistProgress, justFinished } from '@/lib/checklist'
@@ -433,7 +434,10 @@ function close() {
           <EditorToolbar :editor="editor" />
         </div>
 
-        <EditorContent :editor="editor" />
+        <div class="relative">
+          <EditorContent :editor="editor" />
+          <TableControls v-if="editor && !inTrash" :editor="editor" />
+        </div>
       </div>
     </div>
   </div>

@@ -14,7 +14,7 @@ const router = createRouter({
       component: () => import('@/views/MainView.vue'),
     },
     {
-      path: '/view/:view(today|all|scheduled|pinned|notes|completed|trash)/:itemId?',
+      path: '/view/:view(today|all|scheduled|pinned|tasks|notes|completed|trash)/:itemId?',
       name: 'view',
       component: () => import('@/views/MainView.vue'),
     },

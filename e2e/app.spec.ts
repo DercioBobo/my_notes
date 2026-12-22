@@ -674,3 +674,71 @@ test('a checklist in a task shows its progress, and the last box offers to finis
   await page.getByRole('status').getByRole('button', { name: 'Mark task done' }).click()
   await expect(page.getByRole('checkbox', { name: 'Mark as not done' })).toBeVisible()
 })
+
+test('a table has its own controls: add, remove and options on the table itself', async ({
+  page,
+}, info) => {
+  await page.goto('/')
+  await readyCapture(page, info.project.name === 'phone')
+  await captureNote(page, 'Family')
+  const note = page.getByRole('textbox', { name: 'Note', exact: true })
+  await note.click()
+  await page.getByRole('button', { name: 'Insert table' }).click()
+  const table = note.locator('table')
+  const rows = table.locator('tr')
+  await expect(rows).toHaveCount(3)
+  await page.keyboard.type('Name')
+
+  await page.getByRole('button', { name: 'Add row', exact: true }).click()
+  await expect(rows).toHaveCount(4)
+  await page.getByRole('button', { name: 'Add column', exact: true }).click()
+  await expect(rows.first().locator('th')).toHaveCount(4)
+  await page.screenshot({ path: info.outputPath('table-controls.png') })
+
+  // The handles of the cell with the cursor.
+  await table.locator('td').first().click()
+  await page.getByRole('button', { name: 'Row options' }).click()
+  await page.getByRole('menuitem', { name: 'Delete row' }).click()
+  await expect(rows).toHaveCount(3)
+  await table.locator('td').first().click()
+  await page.getByRole('button', { name: 'Column options' }).click()
+  await page.getByRole('menuitem', { name: 'Delete column' }).click()
+  await expect(rows.first().locator('th')).toHaveCount(3)
+})
+
+test('the Tasks card shows open tasks only', async ({ page, isMobile }) => {
+  await page.goto('/')
+  const capture = await readyCapture(page, isMobile)
+  await capture.fill('- Buy milk')
+  await capture.press('Shift+Enter')
+  await capture.fill('Idea for a story')
+  await page.locator('[data-capture-type]:visible').getByRole('radio', { name: 'Note' }).click()
+  await capture.press('Shift+Enter')
+  await showSidebar(page, isMobile)
+  await page.getByRole('button', { name: /Tasks$/ }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Tasks' })).toBeVisible()
+  const list = page.getByRole('list', { name: 'Tasks items' })
+  await expect(list).toContainText('Buy milk')
+  await expect(list).not.toContainText('Idea for a story')
+})
+
+test('table columns are resized by dragging their edge (computer)', async ({ page, isMobile }) => {
+  // eslint-disable-next-line playwright/no-skipped-test -- phones have no mouse to drag with
+  test.skip(isMobile, 'Dragging a column edge needs a mouse')
+  await page.goto('/')
+  await captureNote(page, 'Widths')
+  await page.getByRole('textbox', { name: 'Note', exact: true }).click()
+  await page.getByRole('button', { name: 'Insert table' }).click()
+  const first = page.locator('.ProseMirror table th').first()
+  const before = (await first.boundingBox())!
+  const edgeX = before.x + before.width - 1
+  const y = before.y + before.height / 2
+  await page.mouse.move(edgeX - 20, y)
+  await page.mouse.move(edgeX, y)
+  await page.mouse.down()
+  await page.mouse.move(edgeX + 80, y, { steps: 8 })
+  await page.mouse.up()
+  await expect
+    .poll(async () => Math.round((await first.boundingBox())!.width))
+    .toBeGreaterThan(before.width + 40)
+})
