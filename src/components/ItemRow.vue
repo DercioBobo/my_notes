@@ -8,6 +8,7 @@ import {
   FileText,
   ListChecks,
   Pin,
+  Link2,
   Repeat,
   StickyNote,
   Sun,
@@ -16,6 +17,8 @@ import {
 } from '@lucide/vue'
 import { formatRepeat } from '@/lib/repeat'
 import { checklistProgress } from '@/lib/checklist'
+import { useSharesStore } from '@/stores/shares'
+import { useUiStore } from '@/stores/ui'
 import { dayKey } from '@/lib/today'
 import RoundCheck from './RoundCheck.vue'
 import type { ItemRecord } from '@/db/types'
@@ -63,6 +66,10 @@ const reminder = computed(() => {
 })
 const plannedToday = computed(() => props.item.plannedOn === dayKey(now.value) && !inTrash.value)
 const preview = computed(() => snippet(props.item.bodyText))
+const shares = useSharesStore()
+const ui = useUiStore()
+/** Has a share link: the icon opens the share dialog, with the link to copy. */
+const share = computed(() => (inTrash.value ? null : (shares.byItem.get(props.item.id) ?? null)))
 const steps = computed(() => (inTrash.value ? null : checklistProgress(props.item.body)))
 const list = computed(() => {
   const id = data.effectiveListId(props.item)
@@ -305,6 +312,22 @@ function onClick(e: MouseEvent) {
           />
           {{ list ? list.name : 'Inbox' }}
         </span>
+        <button
+          v-if="share"
+          type="button"
+          class="flex size-6 items-center justify-center rounded-full text-accent hover:bg-accent-soft"
+          :aria-label="`Shared by link (${share.canEdit ? 'can edit' : 'view only'}). Show the link`"
+          :title="
+            share.canEdit
+              ? 'Shared by link: can edit. Click to see the link'
+              : 'Shared by link: view only. Click to see the link'
+          "
+          data-shared
+          data-no-drag
+          @click.stop="ui.shareFor = item.id"
+        >
+          <Link2 :size="14" />
+        </button>
         <Sun
           v-if="plannedToday"
           :size="14"

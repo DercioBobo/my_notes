@@ -180,15 +180,15 @@ test('notes have no checkbox, and @time sets a reminder shown in Scheduled', asy
   await expect(page.getByRole('list', { name: 'Scheduled items' })).not.toContainText('Gift ideas')
 })
 
-/** Phones: the Select button, then taps. Desktop: Ctrl+click the first, Shift+click the last. */
+/** Phones: the Select button, then taps. Desktop: Ctrl+click each one. */
 async function pickItems(page: Page, rows: Locator, titles: string[], isMobile: boolean) {
   if (isMobile) {
     await page.getByRole('button', { name: 'Select', exact: true }).click()
     for (const t of titles) await rows.getByText(t, { exact: true }).click()
     return
   }
-  await rows.getByText(titles[0]!, { exact: true }).click({ modifiers: ['Control'] })
-  await rows.getByText(titles.at(-1)!, { exact: true }).click({ modifiers: ['Shift'] })
+  // Ctrl+click each one (the order depends on the sort, so no Shift+click range here).
+  for (const t of titles) await rows.getByText(t, { exact: true }).click({ modifiers: ['Control'] })
 }
 
 test('select several items and act on them together', async ({ page, isMobile }) => {
@@ -202,7 +202,13 @@ test('select several items and act on them together', async ({ page, isMobile })
   const rows = page.getByRole('list', { name: 'Inbox items' })
   await expect(rows.getByText('Keep me')).toBeVisible()
 
-  await pickItems(page, rows, ['Milk', 'Bread', 'Eggs'], isMobile)
+  // Desktop: a Shift+click range (the three are next to each other, newest first).
+  // eslint-disable-next-line playwright/no-conditional-in-test
+  if (isMobile) await pickItems(page, rows, ['Milk', 'Bread', 'Eggs'], isMobile)
+  else {
+    await rows.getByText('Eggs', { exact: true }).click({ modifiers: ['Control'] })
+    await rows.getByText('Milk', { exact: true }).click({ modifiers: ['Shift'] })
+  }
   const bar = page.getByRole('toolbar', { name: '3 selected' })
   await expect(bar).toBeVisible()
   // Picking does not open the editor.
@@ -787,7 +793,10 @@ test('holding a row on a phone picks it, and leaves no floating copy behind', as
 
   await page.getByRole('button', { name: 'Cancel' }).click()
 
-  // Hold, then really move: it is a drag. First (the oldest, at the bottom) goes to the top.
+  // Hold, then really move: it is a drag (in Manual order). First (the oldest, at the bottom)
+  // goes to the top.
+  await page.locator('[data-sort]').click()
+  await page.getByRole('menuitem', { name: /^Manual/ }).click()
   const top = (await page
     .getByRole('list', { name: 'Inbox items' })
     .getByRole('listitem')
@@ -805,4 +814,44 @@ test('holding a row on a phone picks it, and leaves no floating copy behind', as
   await expect(titles.nth(0)).toContainText('First')
   await expect(page.locator('.sortable-fallback')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Cancel' })).toHaveCount(0)
+})
+
+test('sort: last updated by default, or by title, creation or reminder', async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto('/')
+  const capture = await readyCapture(page, isMobile)
+  for (const t of ['- Banana', '- apple', '- Cherry @tomorrow 9am']) {
+    await capture.fill(t)
+    await capture.press('Shift+Enter')
+  }
+  const rows = page.getByRole('list', { name: 'Inbox items' }).getByRole('listitem')
+  await expect(rows).toHaveCount(3)
+  const order = () => rows.locator('.truncate.text-\\[15px\\]').allInnerTexts()
+
+  // Last updated: editing Banana brings it to the top.
+  expect(await order()).toEqual(['Cherry', 'apple', 'Banana'])
+  await rows.filter({ hasText: 'Banana' }).getByText('Banana').click()
+  await page.getByRole('textbox', { name: 'Note', exact: true }).click()
+  await page.keyboard.type('ripe ones')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('complementary', { name: 'Editor' })).toHaveCount(0)
+  await expect.poll(order).toEqual(['Banana', 'Cherry', 'apple'])
+
+  const sortBy = async (name: RegExp) => {
+    await page.locator('[data-sort]').click()
+    await page.getByRole('menuitem', { name }).click()
+  }
+  await sortBy(/^Title/)
+  await expect.poll(order).toEqual(['apple', 'Banana', 'Cherry'])
+  await sortBy(/^Date created/)
+  await expect.poll(order).toEqual(['Cherry', 'apple', 'Banana'])
+  await sortBy(/^Reminder date/)
+  await expect.poll(order).toEqual(['Cherry', 'Banana', 'apple'])
+
+  // Remembered.
+  await page.reload()
+  await expect.poll(order).toEqual(['Cherry', 'Banana', 'apple'])
+  await expect(page.locator('[data-sort]')).toHaveAttribute('aria-label', 'Sort: Reminder date')
 })

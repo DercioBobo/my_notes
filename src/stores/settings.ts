@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
 import type { ItemKind } from '@/db/types'
+import { isSortBy, type SortBy } from '@/lib/sortItems'
 
 export type Theme = 'system' | 'light' | 'dark'
 const KEY = 'my-notes:theme'
@@ -26,6 +27,7 @@ const OPEN_KEY = 'my-notes:open-after-capture'
 const SIDEBAR_KEY = 'my-notes:sidebar-hidden'
 const EDITOR_KEY = 'my-notes:editor-width'
 const PLAIN_KEY = 'my-notes:plain-times'
+const SORT_KEY = 'my-notes:sort'
 
 function readEditorWidth(): number | null {
   const v = Number(localStorage.getItem(EDITOR_KEY))
@@ -43,6 +45,10 @@ export const useSettingsStore = defineStore('settings', () => {
   /** Read reminder times from ordinary words, without "@" ("call mom tomorrow 9am"). */
   const plainTimes = ref(localStorage.getItem(PLAIN_KEY) !== 'no')
 
+  /** Order of lists and of All, Pinned, Tasks and Notes. Per device. */
+  const savedSort = localStorage.getItem(SORT_KEY)
+  const sortBy = ref<SortBy>(isSortBy(savedSort) ? savedSort : 'updated')
+
   /** Computer: the sidebar is collapsed. Per device. */
   const sidebarHidden = ref(localStorage.getItem(SIDEBAR_KEY) === 'yes')
   /** Computer: width of the open item, in % of the list and item together. Null: automatic. */
@@ -55,6 +61,7 @@ export const useSettingsStore = defineStore('settings', () => {
   watch(captureKind, (k) => localStorage.setItem(KIND_KEY, k))
   watch(openAfterCapture, (on) => localStorage.setItem(OPEN_KEY, on ? 'yes' : 'no'))
   watch(plainTimes, (on) => localStorage.setItem(PLAIN_KEY, on ? 'yes' : 'no'))
+  watch(sortBy, (s) => localStorage.setItem(SORT_KEY, s))
 
   watch(sidebarHidden, (on) => localStorage.setItem(SIDEBAR_KEY, on ? 'yes' : 'no'))
   watch(editorWidth, (w) => {
@@ -72,5 +79,5 @@ export const useSettingsStore = defineStore('settings', () => {
     .matchMedia('(prefers-color-scheme: dark)')
     .addEventListener('change', () => applyTheme(theme.value))
 
-  return { theme, captureKind, openAfterCapture, plainTimes, sidebarHidden, editorWidth }
+  return { theme, captureKind, openAfterCapture, plainTimes, sortBy, sidebarHidden, editorWidth }
 })

@@ -121,6 +121,11 @@ Choices made while building, where the brief left room. Each one picks the simpl
 - **Tables have their own controls** (TableControls.vue), besides the toolbar's Table menu: a handle above the current column and one left of the current row open a menu (add before/after, header row on/off, delete row/column/table); thin + bars under and beside the table add a row or a column at the end and put the cursor in it. The current cell is the one under the mouse (computer) or with the cursor (phones). Column edges are dragged to resize (computer only: prosemirror-tables needs a mouse); widths are saved in the note.
 - **Tasks card**: open tasks from every list (ticked-off ones in its Completed section). Typing there makes tasks. The cards are now two per row: Today | Scheduled, All | Pinned, Tasks | Notes, Completed | Trash.
 
+## Sorting and shared items (2026-12-22)
+
+- **Sort** (the arrows in a list's header): Last updated (the default), Date created, Title (A–Z, numbers in number order, untitled last), Reminder date (soonest first, then the rest), or Manual. Pinned items stay on top in every order. One choice per device, for lists and All, Pinned, Tasks and Notes; Today, Scheduled, Completed and Trash keep their own order by time. Dragging to reorder works only in Manual (in the other orders a drag would be undone by the sort).
+- **Shared items** show a link icon on their row (blue); it opens the share dialog with the link and Copy. The links are loaded when you sign in and again whenever the app comes back to the front (a link may have been made or stopped on another device).
+
 ## Passwords
 
 - **Change password** asks for the current password and checks it with a real sign-in before changing, so an unlocked device left open can't change it silently.

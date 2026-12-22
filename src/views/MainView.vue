@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
+  ArrowUpDown,
   CalendarClock,
   ChevronRight,
   CircleCheck,
@@ -47,6 +48,7 @@ import { supabaseConfigured } from '@/sync/supabase'
 import { neighbours, useSortable } from '@/composables/useSortable'
 import { useMediaQuery } from '@/composables/useMediaQuery'
 import { useNow } from '@/composables/useNow'
+import { SORT_CHOICES } from '@/lib/sortItems'
 import { suggestionReason, todaySuggestions } from '@/lib/today'
 import { setPlannedToday } from '@/db/repo'
 
@@ -90,13 +92,25 @@ const color = computed(() => {
 })
 
 const now = useNow()
-const groups = computed(() => data.itemsFor(scope.value, now.value))
+const groups = computed(() => data.itemsFor(scope.value, now.value, settings.sortBy))
+/** Views with their own fixed order (by time) have no sort choice. */
+const canSort = computed(
+  () => scope.value.kind === 'list' || ['all', 'pinned', 'tasks', 'notes'].includes(scope.value.id),
+)
+function openSortMenu(e: MouseEvent) {
+  menu.openAt(
+    e.currentTarget as HTMLElement,
+    SORT_CHOICES.map((c) => ({
+      label: c.label,
+      checked: settings.sortBy === c.id,
+      run: () => (settings.sortBy = c.id),
+    })),
+  )
+}
 const isToday = computed(() => scope.value.kind === 'view' && scope.value.id === 'today')
 
 // ------------------------------------------------------------ Today: plan your day
-const suggestions = computed(() =>
-  isToday.value ? todaySuggestions(data.items, now.value) : [],
-)
+const suggestions = computed(() => (isToday.value ? todaySuggestions(data.items, now.value) : []))
 const showSuggestions = ref(true)
 async function addToToday(item: ItemRecord) {
   await setPlannedToday(item.id, true)
@@ -241,7 +255,11 @@ function onSaved(result: CaptureResult, stay: boolean) {
 const sortEl = ref<HTMLElement | null>(null)
 // No dragging while picking items.
 const canReorder = computed(
-  () => scope.value.kind === 'list' && !ui.marked.length && !ui.selectMode,
+  () =>
+    scope.value.kind === 'list' &&
+    settings.sortBy === 'manual' &&
+    !ui.marked.length &&
+    !ui.selectMode,
 )
 useSortable(
   sortEl,
@@ -612,6 +630,17 @@ onBeforeUnmount(() => ui.clearMarked())
           <Search :size="20" />
         </button>
         <button
+          v-if="canSort && groups.open.length > 1"
+          type="button"
+          class="icon-btn"
+          :aria-label="`Sort: ${SORT_CHOICES.find((c) => c.id === settings.sortBy)?.label}`"
+          :title="`Sort: ${SORT_CHOICES.find((c) => c.id === settings.sortBy)?.label}`"
+          data-sort
+          @click="openSortMenu"
+        >
+          <ArrowUpDown :size="19" />
+        </button>
+        <button
           v-if="groups.open.length || groups.completed.length"
           type="button"
           class="h-8 shrink-0 rounded-full px-3 text-[14px] font-medium text-accent hover:bg-accent-soft"
@@ -745,7 +774,9 @@ onBeforeUnmount(() => ui.clearMarked())
                   <Plus :size="18" />
                 </button>
                 <button type="button" class="min-w-0 flex-1 text-left" @click="open(s)">
-                  <span class="block truncate text-[15px] text-ink">{{ s.title || 'Untitled' }}</span>
+                  <span class="block truncate text-[15px] text-ink">{{
+                    s.title || 'Untitled'
+                  }}</span>
                   <span class="block truncate text-[12px] text-muted">
                     {{ data.listName(data.effectiveListId(s))
                     }}<template v-if="suggestionReason(s, now)">
@@ -791,12 +822,7 @@ onBeforeUnmount(() => ui.clearMarked())
           @close="closeTab"
           @new="createAndOpen(true)"
         />
-        <ItemEditor
-          :key="openItem.id"
-          class="flex-1"
-          :item="openItem"
-          @close="closeEditor"
-        />
+        <ItemEditor :key="openItem.id" class="flex-1" :item="openItem" @close="closeEditor" />
       </aside>
     </Transition>
 

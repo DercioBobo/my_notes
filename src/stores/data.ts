@@ -4,6 +4,7 @@ import { liveQuery, type Subscription } from 'dexie'
 import { db } from '@/db/db'
 import { inToday, todayItems } from '@/lib/today'
 import { useNow } from '@/composables/useNow'
+import { sortItems, type SortBy } from '@/lib/sortItems'
 import { INBOX_ID, type ItemRecord, type ListRecord, type Scope, type ViewId } from '@/db/types'
 
 export const VIEW_TITLES: Record<ViewId, string> = {
@@ -19,9 +20,6 @@ export const VIEW_TITLES: Record<ViewId, string> = {
 
 /** Has a reminder that still matters (not ticked off, not in the Trash). */
 export const isScheduled = (i: ItemRecord) => i.remindAt !== null && !i.completed && !i.deletedAt
-
-const byOrder = (a: ItemRecord, b: ItemRecord) =>
-  Number(b.pinned) - Number(a.pinned) || a.sortOrder - b.sortOrder || b.createdAt - a.createdAt
 
 /**
  * Read model of the local database. It mirrors IndexedDB through Dexie liveQuery, so any write
@@ -133,7 +131,10 @@ export const useDataStore = defineStore('data', () => {
   function itemsFor(
     scope: Scope,
     at: number = now.value,
+    /** Lists, All, Pinned, Tasks and Notes. The other views have their own order. */
+    sort: SortBy = 'manual',
   ): { open: ItemRecord[]; completed: ItemRecord[] } {
+    const split = (list: ItemRecord[]) => splitBy(list, sort)
     const live = items.value.filter((i) => !i.deletedAt)
     if (scope.kind === 'list') {
       const mine = live.filter((i) => effectiveListId(i) === scope.id)
@@ -174,9 +175,12 @@ export const useDataStore = defineStore('data', () => {
     }
   }
 
-  function split(list: ItemRecord[]) {
+  function splitBy(list: ItemRecord[], sort: SortBy) {
     return {
-      open: list.filter((i) => !i.completed).sort(byOrder),
+      open: sortItems(
+        list.filter((i) => !i.completed),
+        sort,
+      ),
       completed: list
         .filter((i) => i.completed)
         .sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0)),

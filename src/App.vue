@@ -19,6 +19,7 @@ import { useGlobalShortcuts } from '@/composables/useGlobalShortcuts'
 import { useReminders } from '@/composables/useReminders'
 import { useAppUpdate } from '@/composables/useAppUpdate'
 import { refreshPush } from '@/lib/push'
+import { useSharesStore } from '@/stores/shares'
 
 const data = useDataStore()
 const ui = useUiStore()
@@ -45,6 +46,10 @@ onMounted(() => {
       setReminder(msg.itemId, at).then(() => useUiStore().toast(`Snoozed until ${formatWhen(at)}`))
     }
   })
+  // Links made or stopped on another device.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && auth.session) useSharesStore().load(true)
+  })
   // Items older than 30 days in the Trash are deleted for ever.
   purgeExpiredTrash()
   setInterval(() => purgeExpiredTrash(), 60 * 60 * 1000)
@@ -59,6 +64,8 @@ watch(
     if (oldId && oldId !== id) syncEngine.restart()
     else syncEngine.start()
     refreshPush()
+    // Rows show which items have a share link.
+    useSharesStore().load(true)
   },
   { immediate: true },
 )
