@@ -74,6 +74,15 @@ Choices made while building, where the brief left room. Each one picks the simpl
 - **No service worker** inside the desktop app (not needed; files are local).
 - **Content-Security-Policy** is left at Tauri's default (`null`) to avoid breaking the Supabase connection and the inline theme script. Adding a strict CSP is a possible next step.
 
+## Push notifications
+
+- **Web Push** (standard VAPID keys, no Firebase or Apple accounts). Each device that turns it on saves its push address in `push_subscriptions` (only its owner can see it). A browser that signs in to another account moves to that account; signing out removes it.
+- **Who sends**: `pg_cron` runs every 30 seconds inside Supabase and calls the `send-reminders` Edge Function only when a reminder is due (so it costs almost nothing). The function first claims due reminders in `reminder_pushes`, so each one is pushed once, to all of the user's devices, even if two runs overlap. Reminders more than an hour late are not pushed (the app shows them in red). Addresses the push service reports as gone (404/410) are deleted.
+- **Guarding the function**: deployed without the JWT check; the job sends a secret header (kept in Supabase Vault and as a function secret).
+- **No double alerts**: the push and the open app use the same notification tag, so one replaces the other. With push on, the app doesn't announce again a reminder that came due more than 2 minutes before it was opened (the push already did).
+- **Desktop app**: unchanged (Windows notifications while it runs or is in the tray); push is for phones and browsers.
+- **What a push shows**: the title and the first line of the note ("Reminder · …"). It is encrypted between the server and the device.
+
 ## Quick capture syntax
 
 - `#name` anywhere in the text (at the start or after a space) chooses the list. Only the **first** tag is used and removed; later tags stay in the text. Matching ignores case, spaces, `-`, `_` and accents. A new list is created from the tag with a capital first letter (`#movies` → "Movies", `#to_watch` → "To watch"). `#inbox` means the Inbox.

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, watch } from 'vue'
-import { RouterView, useRoute } from 'vue-router'
+import { RouterView, useRoute, useRouter } from 'vue-router'
 import AppSidebar from '@/components/AppSidebar.vue'
 import ContextMenu from '@/components/ContextMenu.vue'
 import ToastHost from '@/components/ToastHost.vue'
@@ -17,6 +17,7 @@ import { supabaseConfigured } from '@/sync/supabase'
 import { useGlobalShortcuts } from '@/composables/useGlobalShortcuts'
 import { useReminders } from '@/composables/useReminders'
 import { useAppUpdate } from '@/composables/useAppUpdate'
+import { refreshPush } from '@/lib/push'
 
 const data = useDataStore()
 const ui = useUiStore()
@@ -24,6 +25,7 @@ const settings = useSettingsStore()
 const auth = useAuthStore()
 const sync = useSyncStore()
 const route = useRoute()
+const router = useRouter()
 useGlobalShortcuts()
 useReminders()
 useAppUpdate()
@@ -32,6 +34,11 @@ sync.enabled = supabaseConfigured
 
 onMounted(() => {
   data.start()
+  // A tapped reminder notification (pushed while the app was closed) opens its item.
+  navigator.serviceWorker?.addEventListener('message', (e: MessageEvent) => {
+    const msg = e.data as { type?: string; url?: string } | null
+    if (msg?.type === 'open-url' && msg.url?.startsWith('/')) router.push(msg.url)
+  })
   // Items older than 30 days in the Trash are deleted for ever.
   purgeExpiredTrash()
   setInterval(() => purgeExpiredTrash(), 60 * 60 * 1000)
@@ -45,6 +52,7 @@ watch(
     if (!id) return // keep local data usable; sync waits for a new sign-in
     if (oldId && oldId !== id) syncEngine.restart()
     else syncEngine.start()
+    refreshPush()
   },
   { immediate: true },
 )

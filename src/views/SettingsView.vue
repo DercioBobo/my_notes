@@ -36,6 +36,7 @@ import {
   showNotification,
   type NotifyPermission,
 } from '@/lib/notify'
+import { disablePush, enablePush, pushState, type PushState } from '@/lib/push'
 import { relativeTime } from '@/lib/time'
 import { resetSyncState } from '@/sync/core'
 import { syncEngine } from '@/sync/engine'
@@ -174,6 +175,32 @@ async function allowNotifications() {
   notify.value = await requestNotifyPermission()
   if (notify.value === 'granted') testNotification()
   else if (notify.value === 'denied') ui.toast('Notifications are blocked in the browser settings')
+}
+
+// Push: reminders even when the app is closed.
+const push = ref<PushState>('unsupported')
+const pushBusy = ref(false)
+onMounted(async () => (push.value = await pushState()))
+
+async function togglePush() {
+  pushBusy.value = true
+  try {
+    if (push.value === 'on') {
+      await disablePush()
+      push.value = await pushState()
+      ui.toast('Reminders now only pop up while the app is open')
+    } else {
+      push.value = await enablePush()
+      notify.value = await notifyPermission()
+      ui.toast('Done: reminders will arrive even when My Notes is closed')
+    }
+  } catch (e) {
+    console.error(e)
+    ui.toast(e instanceof Error && e.message ? e.message : 'Could not turn on notifications')
+    notify.value = await notifyPermission()
+  } finally {
+    pushBusy.value = false
+  }
 }
 
 async function testNotification() {
@@ -324,9 +351,35 @@ async function toggleAutostart() {
             <BellRing :size="15" /> Test
           </button>
         </div>
-        <p v-if="!isTauri" class="mt-3 border-t border-line pt-3 text-[13px] text-muted">
-          On the web and iPhone, a reminder can only pop up while the app is open. Missed ones show
-          in red in Scheduled.
+        <div v-if="push !== 'unsupported'" class="row mt-3 border-t border-line pt-3">
+          <span>
+            <span class="block font-medium">When My Notes is closed</span>
+            <span class="block text-[13px] text-muted">
+              <template v-if="push === 'on'"
+                >On. Reminders arrive on this device even when the app is closed.</template
+              >
+              <template v-else-if="push === 'install'"
+                >On iPhone and iPad, first add My Notes to the Home Screen (Share → Add to Home
+                Screen), then open it from there and turn this on.</template
+              >
+              <template v-else-if="!auth.session">Sign in to get reminders when the app is closed.</template>
+              <template v-else>Off. Reminders only pop up while the app is open.</template>
+            </span>
+          </span>
+          <button
+            v-if="push === 'on' || (push === 'off' && auth.session)"
+            type="button"
+            class="shrink-0"
+            :class="push === 'on' ? 'btn-plain' : 'btn-primary'"
+            :disabled="pushBusy"
+            @click="togglePush"
+          >
+            {{ push === 'on' ? 'Turn off' : 'Turn on' }}
+          </button>
+        </div>
+        <p v-else-if="!isTauri" class="mt-3 border-t border-line pt-3 text-[13px] text-muted">
+          Here a reminder can only pop up while the app is open. Missed ones show in red in
+          Scheduled.
         </p>
       </section>
 

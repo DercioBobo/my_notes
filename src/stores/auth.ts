@@ -3,6 +3,7 @@ import { computed, ref, shallowRef } from 'vue'
 import type { Session } from '@supabase/supabase-js'
 import { supabase, supabaseConfigured } from '@/sync/supabase'
 import { resetRedirectUrl } from '@/lib/recovery'
+import { disablePush } from '@/lib/push'
 
 const ACCOUNT_KEY = 'my-notes:account'
 
@@ -142,6 +143,8 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function signOut(): Promise<void> {
+    // This device must not get the next person's reminders (nor theirs, signed out).
+    await disablePush().catch(() => undefined)
     if (supabase) {
       try {
         await supabase.auth.signOut()

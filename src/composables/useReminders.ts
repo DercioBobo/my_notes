@@ -6,6 +6,10 @@ import { dueReminders, nextReminderAt, pruneFired, type FiredMap } from '@/lib/r
 import { showNotification } from '@/lib/notify'
 import { scopeRoute } from '@/lib/routes'
 import { formatWhen } from '@/lib/when'
+import { pushOnHere } from '@/lib/push'
+
+/** With push on, a reminder older than this already came as a push while the app was closed. */
+const PUSH_COVERS = 2 * 60 * 1000
 
 const FIRED_KEY = 'my-notes:reminders-fired'
 
@@ -38,7 +42,13 @@ export function useReminders() {
     if (!data.ready) return
     const now = Date.now()
     let fired = readFired()
-    const { alert, skip } = dueReminders(data.items, fired, now)
+    const due = dueReminders(data.items, fired, now)
+    let { alert } = due
+    const { skip } = due
+    if (pushOnHere()) {
+      skip.push(...alert.filter((i) => now - (i.remindAt as number) > PUSH_COVERS))
+      alert = alert.filter((i) => now - (i.remindAt as number) <= PUSH_COVERS)
+    }
     for (const item of [...alert, ...skip]) fired[item.id] = item.remindAt as number
     fired = pruneFired(fired, data.items)
     localStorage.setItem(FIRED_KEY, JSON.stringify(fired))

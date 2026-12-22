@@ -155,6 +155,18 @@ If Settings shows a red message such as `relation "public.items" does not exist`
 
 Items you created in local-only mode are uploaded to your account on the first sign-in.
 
+### Push notifications (reminders when the app is closed)
+
+Run once (and again after changing `supabase/functions/send-reminders`):
+
+```
+node scripts/setup-push.mjs
+```
+
+It needs `.supabase-token` (a personal access token from supabase.com → Account → Access Tokens) next to `.env.local`. It makes the push keys (kept in `.env.local`; **back up `VAPID_PRIVATE_KEY`**: with a new key every device must turn pushes on again), deploys the `send-reminders` Edge Function with its secrets, runs `schema.sql`, and schedules a job that checks for due reminders every 30 seconds. Then set **`VITE_VAPID_PUBLIC_KEY`** (printed at the end) on Vercel and deploy. Each device turns it on in **Settings → Reminders → When My Notes is closed**.
+
+To check it: Supabase → **Integrations → Cron** shows the job runs; **Edge Functions → send-reminders → Logs** shows what was sent.
+
 ---
 
 ## 4. Put the web version online (Vercel, or cPanel)
@@ -216,6 +228,7 @@ Build again and replace the files in the same way. Open apps show a **"A new ver
 2. Sign in once (if you set up Supabase).
 3. Tap the **Share** button → **Add to Home Screen** → **Add**.
 4. Open My Notes from the home screen icon. It opens full-screen, like an app, and **works offline** after the first visit.
+5. For reminders when the app is closed: **Settings → Reminders → When My Notes is closed → Turn on**, and allow notifications (iOS 16.4 or later; only from the home-screen app, not a Safari tab).
 
 Tips:
 - Use the home-screen app rather than a Safari tab. iOS may clear the storage of websites you haven't opened for a while, but not of home-screen apps. With sync on, your notes are also safe in Supabase.

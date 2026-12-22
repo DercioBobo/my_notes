@@ -46,6 +46,8 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest,woff2}'],
         navigateFallback: 'index.html',
         cleanupOutdatedCaches: true,
+        // Shows reminders pushed by the server when the app is closed.
+        importScripts: ['push-sw.js'],
       },
     }),
   ],

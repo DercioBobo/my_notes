@@ -8,6 +8,8 @@ interface ImportMetaEnv {
   readonly VITE_SUPABASE_ANON_KEY?: string
   /** Address of the web app, for share links made in the desktop app. */
   readonly VITE_WEB_URL?: string
+  /** Public key for push notifications (scripts/setup-push.mjs makes it). */
+  readonly VITE_VAPID_PUBLIC_KEY?: string
 }
 
 interface ImportMeta {

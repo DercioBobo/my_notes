@@ -57,6 +57,9 @@ Each phase ends with: lint, type check, unit tests, build, and a git commit.
 - **"/" menu and richer notes (2026-12-22)**: typing `/` in a note opens a filterable menu (arrows + Enter, or click): Text, Heading 1–3, bulleted / numbered / check list, Toggle, Quote, Code block, Callout (info, warning, success, important), Table, Image, Divider, 9 text colours and 9 backgrounds. The toolbar got a colour button (selection) and a table button (insert, then row / column actions). Pictures can also be pasted or dropped. Tests: 12 unit tests (filtering, where it opens, each command, save → load of every new block); an end-to-end test on desktop and phone (menu, Esc, colour, callout, toggle, table, reload).
   - Bug found and fixed: on Android, Enter in a toggle's title made a toggle inside the toggle.
   - Seen while testing: reloading the page within a few milliseconds of closing a note can lose what was typed since the last automatic save (the last save is still being written). Not new, and not seen in normal use; the test now waits for the list to show the text.
+- **Push notifications (2026-12-22)**: reminders reach phones and browsers when the app is closed. Settings → Reminders → "When My Notes is closed" (iPhone: after Add to Home Screen). Server: `push_subscriptions` and `reminder_pushes` tables, the `send-reminders` Edge Function, a `pg_cron` job every 30 s that only calls it when something is due. `node scripts/setup-push.mjs` sets it all up; it was run on the real project the same day. Checked for real: a push through Google's push service shown by the service worker (title, tag, link); and the whole chain with a throwaway account (due reminder → job → function → Chrome notification 9 s later, sent once), after which the account was deleted.
+  - Bug found and fixed: the function was refused access to `push_subscriptions` (new tables get no rights by default); `schema.sql` now grants them.
+  - Not tried yet: a real iPhone (home-screen app) and an Android phone.
 
 ## Known problems / not verified
 
@@ -70,7 +73,6 @@ Each phase ends with: lint, type check, unit tests, build, and a git commit.
 
 ## Next steps
 
-- **To do: iPhone push notifications.** Reminders now pop up only while the app is open (web/iPhone) or running (desktop, incl. tray). Real push when the app is closed needs Web Push: VAPID keys, saving each device's push subscription in Supabase, a Supabase Edge Function that sends due reminders, and a scheduled job (pg_cron) that runs it every minute. iPhone needs the app installed on the Home Screen (iOS 16.4+).
 - **To do: read times from plain text**, without `@`: "remind me to buy coffee tomorrow 8am", "thu 9am", "20/12 9am". The `@` reader in `src/lib/when.ts` already understands these words; the work is deciding when ordinary words are a time (and showing the chip so you can undo it).
 - Merge lists with the same name after sync (known problem 3).
 - A strict Content-Security-Policy for the desktop app.

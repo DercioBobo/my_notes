@@ -241,3 +241,105 @@ revoke all on function public.get_shared_note(text) from public;
 revoke all on function public.update_shared_note(text, text, jsonb, text, bigint) from public;
 grant execute on function public.get_shared_note(text) to anon, authenticated;
 grant execute on function public.update_shared_note(text, text, jsonb, text, bigint) to anon, authenticated;
+
+-- ================================================================ push notifications
+-- Reminders reach a phone or browser even when My Notes is closed (Web Push).
+-- Each device that allowed notifications has a row here. The scheduled job (see
+-- scripts/setup-push.mjs) calls the send-reminders Edge Function when a reminder is due.
+
+create table if not exists public.push_subscriptions (
+  user_id      uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  endpoint     text primary key,           -- the device's push address
+  p256dh       text not null,
+  auth         text not null,
+  user_agent   text not null default '',
+  created_at   timestamptz not null default now(),
+  last_sent_at timestamptz
+);
+alter table public.push_subscriptions enable row level security;
+drop policy if exists "Owner can do everything" on public.push_subscriptions;
+create policy "Owner can do everything" on public.push_subscriptions
+  for all to authenticated
+  using (user_id = (select auth.uid()))
+  with check (user_id = (select auth.uid()));
+create index if not exists push_subscriptions_user_idx on public.push_subscriptions (user_id);
+-- New tables get no permissions by default on newer projects: the app (through the policy
+-- above) and the server function need these.
+grant select, insert, update, delete on public.push_subscriptions to authenticated, service_role;
+revoke all on public.push_subscriptions from anon;
+
+-- Saves this device for the signed-in user. A browser that was signed in to another account
+-- before moves to this one (the push address belongs to the browser, not to the account).
+create or replace function public.my_notes_save_push(
+  p_endpoint text, p_p256dh text, p_auth text, p_user_agent text
+) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'Not signed in'; end if;
+  if p_endpoint !~ '^https://' or length(p_endpoint) > 2000
+     or length(p_p256dh) > 200 or length(p_auth) > 100 then
+    raise exception 'Invalid push subscription';
+  end if;
+  insert into public.push_subscriptions (user_id, endpoint, p256dh, auth, user_agent)
+  values (auth.uid(), p_endpoint, p_p256dh, p_auth, left(coalesce(p_user_agent, ''), 300))
+  on conflict (endpoint) do update set
+    user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth,
+    user_agent = excluded.user_agent;
+end;
+$$;
+revoke all on function public.my_notes_save_push(text, text, text, text) from public, anon;
+grant execute on function public.my_notes_save_push(text, text, text, text) to authenticated;
+
+-- Which reminders were already pushed, so each one is sent once (to all of a user's devices).
+create table if not exists public.reminder_pushes (
+  user_id    uuid not null references auth.users (id) on delete cascade,
+  item_id    text not null,
+  remind_at  bigint not null,
+  sent_at    timestamptz not null default now(),
+  primary key (user_id, item_id, remind_at)
+);
+alter table public.reminder_pushes enable row level security; -- no policies: server only
+
+create index if not exists items_remind_at_idx on public.items (remind_at)
+  where remind_at is not null and not completed and deleted_at is null and not purged;
+
+-- Reminders due now (up to an hour late) that were not pushed yet.
+create or replace view public.my_notes_due_reminders with (security_invoker = true) as
+  select i.user_id, i.id as item_id, i.title, i.body_text, i.remind_at,
+         coalesce(l.id, 'inbox') as list_id
+  from public.items i
+  left join public.lists l
+    on l.user_id = i.user_id and l.id = i.list_id and l.deleted_at is null
+  where i.remind_at is not null
+    and not i.completed and i.deleted_at is null and not i.purged
+    and i.remind_at <= (extract(epoch from now()) * 1000)::bigint
+    and i.remind_at > (extract(epoch from now()) * 1000)::bigint - 3600000
+    and not exists (
+      select 1 from public.reminder_pushes p
+      where p.user_id = i.user_id and p.item_id = i.id and p.remind_at = i.remind_at
+    );
+revoke all on public.my_notes_due_reminders from public, anon, authenticated;
+
+-- Cheap check for the scheduled job: only call the Edge Function when something is due.
+create or replace function public.my_notes_has_due_reminders() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.my_notes_due_reminders);
+$$;
+
+-- Marks the due reminders as sent and returns them (two runs at once never both get one).
+create or replace function public.my_notes_claim_due_reminders()
+returns table (user_id uuid, item_id text, list_id text, title text, body_text text, remind_at bigint)
+language sql security definer set search_path = public as $$
+  with due as (select * from public.my_notes_due_reminders),
+  claimed as (
+    insert into public.reminder_pushes (user_id, item_id, remind_at)
+    select d.user_id, d.item_id, d.remind_at from due d
+    on conflict do nothing
+    returning reminder_pushes.user_id, reminder_pushes.item_id, reminder_pushes.remind_at
+  )
+  select c.user_id, c.item_id, d.list_id, d.title, left(d.body_text, 200), c.remind_at
+  from claimed c join due d on d.user_id = c.user_id and d.item_id = c.item_id;
+$$;
+revoke all on function public.my_notes_has_due_reminders() from public, anon, authenticated;
+revoke all on function public.my_notes_claim_due_reminders() from public, anon, authenticated;
+grant execute on function public.my_notes_claim_due_reminders() to service_role;
