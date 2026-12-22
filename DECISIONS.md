@@ -111,6 +111,11 @@ Choices made while building, where the brief left room. Each one picks the simpl
 - **Share → My Notes**: Android, the installed web app. The service worker keeps what was shared (text, link, up to 10 pictures, shrunk like pasted ones) and /share saves it as a note in the Inbox. Not on iPhone or the desktop app (no share targets there).
 - **Voice**: the browser's speech recognition (Chrome sends the sound to Google; Safari to Apple). Hidden in the desktop app (WebView2 has no speech service). Spoken times are tidied ("9 a.m." → 9am, "nine o'clock" → 9:00, a spoken "at 9" → 9:00) and then read like typed text, so it needs "Read times without @" on.
 
+## New tasks are only saved; subtasks (2026-12-22)
+
+- Enter opens a new item only when it is a **note** (you usually go on writing a note; a task is usually just its title). The setting is now "Open new notes right away". The hint in the capture bar follows the kind being typed.
+- **Subtasks are the checklist in the note**, not separate items: nothing new to sync, and they stay where they are written. The row shows done/total; when the last box of an open task is ticked, a message offers to tick the task off (it never happens by itself: the list may not be finished).
+
 ## Passwords
 
 - **Change password** asks for the current password and checks it with a real sign-in before changing, so an unlocked device left open can't change it silently.

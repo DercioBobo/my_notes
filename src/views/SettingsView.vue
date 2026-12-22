@@ -299,9 +299,10 @@ async function toggleAutostart() {
         <h2 class="card-title">New items</h2>
         <label class="row cursor-pointer">
           <span>
-            <span class="block font-medium">Open new items right away</span>
+            <span class="block font-medium">Open new notes right away</span>
             <span class="block text-[13px] text-muted">
-              Enter saves and opens the details. Shift+Enter saves and lets you type the next one.
+              Enter saves a note and opens it to write more (tasks are just saved). Shift+Enter
+              saves and lets you type the next one.
             </span>
           </span>
           <input

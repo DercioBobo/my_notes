@@ -207,7 +207,8 @@ function tabKey(e: KeyboardEvent) {
 
 // ------------------------------------------------------------ capture
 function onSaved(result: CaptureResult, stay: boolean) {
-  if (settings.openAfterCapture && !stay) {
+  // Notes open to write more; a task is usually just its title, so it is only saved.
+  if (settings.openAfterCapture && !stay && result.item.kind === 'note') {
     backToCapture = true
     openCreated(result.item.id, scope.value, 'note')
   }

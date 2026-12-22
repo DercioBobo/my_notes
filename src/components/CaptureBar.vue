@@ -39,7 +39,9 @@ const active = ref(0)
 const focused = ref(false)
 
 /** The desktop quick-capture window only saves; the main window opens the new item. */
-const opensDetails = computed(() => !props.standalone && settings.openAfterCapture)
+const opensDetails = computed(
+  () => !props.standalone && settings.openAfterCapture && kind.value === 'note',
+)
 
 const targetName = computed(() =>
   props.defaultListId === INBOX_ID ? 'Inbox' : data.listName(props.defaultListId),

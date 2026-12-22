@@ -4,6 +4,7 @@ import { parseCapture } from '@/lib/parseCapture'
 import { dayKey, inToday, todayItems, todaySuggestions } from '@/lib/today'
 import { noteFromShared } from '@/lib/sharedContent'
 import { tidySpoken } from '@/lib/voice'
+import { checklistProgress, justFinished } from '@/lib/checklist'
 import { db } from '@/db/db'
 import * as repo from '@/db/repo'
 import { itemFromRemote, itemToRemote } from '@/sync/mapping'
@@ -294,5 +295,38 @@ describe('speaking into the capture bar', () => {
     })
     expect(p.title).toBe('call mom')
     expect(p.remindAt).toBe(local(12, 23, 9))
+  })
+})
+
+describe('subtasks', () => {
+  const box = (checked: boolean, text: string, nested?: object[]) => ({
+    type: 'taskItem',
+    attrs: { checked },
+    content: [{ type: 'paragraph', content: [{ type: 'text', text }] }, ...(nested ?? [])],
+  })
+
+  it('counts the boxes in the note, nested ones too', () => {
+    const doc = {
+      type: 'doc',
+      content: [
+        { type: 'paragraph', content: [{ type: 'text', text: 'Packing' }] },
+        {
+          type: 'taskList',
+          content: [
+            box(true, 'Passport'),
+            box(false, 'Clothes', [{ type: 'taskList', content: [box(true, 'Socks')] }]),
+          ],
+        },
+      ],
+    }
+    expect(checklistProgress(doc)).toEqual({ done: 2, total: 3 })
+    expect(checklistProgress({ type: 'doc', content: [{ type: 'paragraph' }] })).toBeNull()
+    expect(checklistProgress(null)).toBeNull()
+  })
+
+  it('knows when the last box was just ticked', () => {
+    expect(justFinished({ done: 1, total: 2 }, { done: 2, total: 2 })).toBe(true)
+    expect(justFinished({ done: 2, total: 2 }, { done: 2, total: 2 })).toBe(false)
+    expect(justFinished(null, { done: 1, total: 1 })).toBe(false) // a box added already ticked
   })
 })

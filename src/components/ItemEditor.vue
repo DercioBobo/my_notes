@@ -18,6 +18,7 @@ import RoundCheck from './RoundCheck.vue'
 import ReminderPicker from './ReminderPicker.vue'
 import { INBOX_ID, type ItemRecord } from '@/db/types'
 import { daysLeftInTrash, discardIfBlank, setBody, updateItem } from '@/db/repo'
+import { checklistProgress, justFinished } from '@/lib/checklist'
 import { NOTE_ATTRS, noteExtensions, readBody, showBody } from '@/lib/editor'
 import { slashMenuOpen } from '@/lib/slash'
 import { supabaseConfigured } from '@/sync/supabase'
@@ -158,11 +159,32 @@ const editor = useEditor({
       return false
     },
   },
-  onUpdate: () => {
+  onUpdate: ({ editor: ed }) => {
     clearTimeout(bodyTimer)
     bodyTimer = setTimeout(flushBody, 400)
+    offerDone(checklistProgress(ed.getJSON()))
   },
 })
+
+// Subtasks: ticking the last box of a task's checklist offers to tick the task off too.
+let steps = checklistProgress(props.item.body)
+function offerDone(now: ReturnType<typeof checklistProgress>) {
+  const item = props.item
+  if (justFinished(steps, now) && item.kind === 'task' && !item.completed) {
+    ui.toast(
+      'All steps done',
+      {
+        label: 'Mark task done',
+        run: () => {
+          flushBody()
+          actions.toggleComplete(props.item)
+        },
+      },
+      8000,
+    )
+  }
+  steps = now
+}
 
 function flushBody() {
   clearTimeout(bodyTimer)

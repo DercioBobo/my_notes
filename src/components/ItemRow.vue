@@ -15,6 +15,7 @@ import {
   X,
 } from '@lucide/vue'
 import { formatRepeat } from '@/lib/repeat'
+import { checklistProgress } from '@/lib/checklist'
 import { dayKey } from '@/lib/today'
 import RoundCheck from './RoundCheck.vue'
 import type { ItemRecord } from '@/db/types'
@@ -61,6 +62,7 @@ const reminder = computed(() => {
 })
 const plannedToday = computed(() => props.item.plannedOn === dayKey(now.value) && !inTrash.value)
 const preview = computed(() => snippet(props.item.bodyText))
+const steps = computed(() => (inTrash.value ? null : checklistProgress(props.item.body)))
 const list = computed(() => {
   const id = data.effectiveListId(props.item)
   return id === INBOX_ID ? null : (data.listById.get(id) ?? null)
@@ -254,8 +256,18 @@ function onClick(e: MouseEvent) {
             :class="item.completed && !completing ? 'text-muted' : 'text-ink'"
             >{{ item.title || 'Untitled' }}</span
           >
+          <span
+            v-if="steps"
+            class="flex shrink-0 items-center gap-0.5 text-[12px] tabular-nums"
+            :class="steps.done === steps.total ? 'text-(--c-green)' : 'text-muted'"
+            :aria-label="`${steps.done} of ${steps.total} steps done`"
+            role="img"
+            data-steps
+          >
+            <ListChecks :size="13" aria-hidden="true" />{{ steps.done }}/{{ steps.total }}
+          </span>
           <FileText
-            v-if="item.bodyText && !isNote"
+            v-else-if="item.bodyText && !isNote"
             :size="13"
             class="shrink-0 text-faint"
             aria-label="Has a note"
