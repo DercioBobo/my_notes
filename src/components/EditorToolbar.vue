@@ -103,6 +103,7 @@ const groups: Btn[][] = [
       active: () => props.editor.isActive('codeBlock'),
       run: () => ed().toggleCodeBlock().run(),
       keys: `${modKey}+Alt+C`,
+      hideOnPhone: true,
     },
   ],
 ]
@@ -197,7 +198,12 @@ function onLinkKey(e: KeyboardEvent) {
       aria-label="Formatting"
     >
       <template v-for="(group, gi) in groups" :key="gi">
-        <span v-if="gi" class="mx-0.5 h-5 w-px shrink-0 bg-line" aria-hidden="true" />
+        <span
+          v-if="gi"
+          class="mx-0.5 h-5 w-px shrink-0 bg-line"
+          :class="{ 'max-md:hidden': group.every((b) => b.hideOnPhone) }"
+          aria-hidden="true"
+        />
         <button
           v-for="b in group"
           :key="b.label"

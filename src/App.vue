@@ -72,7 +72,10 @@ watch(
 
 watch(
   () => route.fullPath,
-  () => (ui.sidebarOpen = false),
+  () => {
+    ui.sidebarOpen = false
+    ui.addSheetOpen = false
+  },
 )
 </script>
 

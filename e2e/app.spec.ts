@@ -292,7 +292,10 @@ test('Enter saves a note and opens it, ready to type; a task is only saved', asy
 
 test('the + button: a task is typed in the capture bar, a note opens empty and leaves nothing behind', async ({
   page,
+  isMobile,
 }) => {
+  // eslint-disable-next-line playwright/no-skipped-test -- phones: the add sheet (own test)
+  test.skip(isMobile, 'Computers')
   await page.goto('/')
   const rows = page.getByRole('list', { name: 'Inbox items' }).getByRole('listitem')
   const plus = page.getByRole('button', { name: 'New item', exact: true })
@@ -338,12 +341,24 @@ test('several lines become one code block with a Copy button', async ({
   await captureNote(page, 'Snippet')
   const note = page.getByRole('textbox', { name: 'Note', exact: true })
   await expect(note).toBeFocused()
+  // Phones have no code buttons on the toolbar: /code makes the block, then the lines.
+  await expect(page.getByRole('button', { name: 'Code block', exact: true })).toBeVisible({
+    visible: !isMobile,
+  })
+  // eslint-disable-next-line playwright/no-conditional-in-test
+  if (isMobile) {
+    await page.keyboard.type('/code')
+    await page.keyboard.press('Enter')
+  }
   await page.keyboard.type('npm install')
   await page.keyboard.press('Enter')
   await page.keyboard.type('npm run dev')
-  await page.keyboard.press('Control+a')
-  // Phones have only the Code block button (it also makes one block from several lines).
-  await page.getByRole('button', { name: isMobile ? 'Code block' : 'Code', exact: true }).click()
+  // eslint-disable-next-line playwright/no-conditional-in-test
+  if (!isMobile) {
+    // Computers: select both lines, Code makes one block of them.
+    await page.keyboard.press('Control+a')
+    await page.getByRole('button', { name: 'Code', exact: true }).click()
+  }
   await expect(note.locator('pre')).toHaveCount(1)
   await expect(note.locator('p code')).toHaveCount(0)
   await note.locator('pre').hover()
@@ -540,14 +555,20 @@ test('times in plain words set a reminder, and × keeps them as text', async ({
   await expect(scheduled).not.toContainText('Watch Lost')
 })
 
-test('phones have no inline Code button in the note toolbar', async ({ page, isMobile }) => {
+test('phones have no code buttons in the note toolbar (/code still works)', async ({
+  page,
+  isMobile,
+}) => {
   await page.goto('/')
   await readyCapture(page, isMobile)
   await captureNote(page, 'Snippets')
   const toolbar = page.getByRole('toolbar', { name: 'Formatting' })
-  await expect(toolbar.getByRole('button', { name: 'Code block' })).toBeVisible()
-  const code = toolbar.getByRole('button', { name: 'Code', exact: true })
-  await expect(code).toBeVisible({ visible: !isMobile })
+  await expect(toolbar.getByRole('button', { name: 'Bold' })).toBeVisible()
+  for (const name of ['Code', 'Code block']) {
+    await expect(toolbar.getByRole('button', { name, exact: true })).toBeVisible({
+      visible: !isMobile,
+    })
+  }
 })
 
 test('Today: due and added items, and "Plan your day"', async ({ page, isMobile }) => {
@@ -854,4 +875,70 @@ test('sort: last updated by default, or by title, creation or reminder', async (
   await page.reload()
   await expect.poll(order).toEqual(['Cherry', 'Banana', 'apple'])
   await expect(page.locator('[data-sort]')).toHaveAttribute('aria-label', 'Sort: Reminder date')
+})
+
+test('phones: + opens a sheet at the bottom to add several tasks, notes open', async ({
+  page,
+  isMobile,
+}) => {
+  // eslint-disable-next-line playwright/no-skipped-test -- the phone layout
+  test.skip(!isMobile, 'Phones')
+  await page.goto('/')
+  const rows = page.getByRole('list', { name: 'Inbox items' }).getByRole('listitem')
+  const sheet = page.getByRole('dialog', { name: 'New item' })
+  const field = sheet.locator('[data-capture-input]')
+  await page.getByRole('heading', { level: 1 }).click()
+  await page.getByRole('button', { name: 'New item', exact: true }).click()
+  await expect(sheet).toBeVisible()
+  await expect(field).toBeFocused()
+
+  // At the bottom of the screen.
+  const box = (await sheet.boundingBox())!
+  const viewport = page.viewportSize()!
+  expect(box.y + box.height).toBeGreaterThan(viewport.height - 4)
+  expect(box.y).toBeGreaterThan(viewport.height / 2)
+
+  // A task with the quick buttons: reminder, pin, then a list from the suggestions above.
+  await page.keyboard.type('Call mom')
+  await sheet.getByRole('button', { name: 'Tomorrow 9 AM' }).click()
+  await expect(field).toHaveValue('Call mom @tomorrow 9am ')
+  await sheet.getByRole('button', { name: '6 PM today' }).click() // one reminder at a time
+  await expect(field).toHaveValue('Call mom @today 6pm ')
+  await expect(sheet.getByRole('button', { name: '6 PM today' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await sheet.getByRole('button', { name: 'Pin', exact: true }).click()
+  await expect(field).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(sheet).toBeVisible() // stays for the next one
+  await expect(sheet.getByText('Added “Call mom”')).toBeVisible()
+  await expect(field).toHaveValue('')
+  await expect(rows.filter({ hasText: 'Call mom' })).toContainText('6:00 PM')
+  await expect(rows.filter({ hasText: 'Call mom' }).getByLabel('Pinned')).toBeVisible()
+
+  await page.keyboard.type('Buy bread')
+  await sheet.getByRole('button', { name: 'List' }).click()
+  await expect(field).toHaveValue('Buy bread #')
+  await page.keyboard.type('Groc')
+  const suggestion = page.getByRole('option', { name: /Create list “Groc”/ })
+  await expect(suggestion).toBeVisible()
+  // The suggestions open above the bar, not under the keyboard.
+  expect((await suggestion.boundingBox())!.y).toBeLessThan((await field.boundingBox())!.y)
+  await page.keyboard.type('eries')
+  await page.keyboard.press('Enter')
+  await expect(sheet.getByText('Added “Buy bread”')).toBeVisible()
+  await expect(page.getByText('Saved to Groceries')).toBeVisible()
+
+  // Tapping outside closes it.
+  await page.mouse.click(viewport.width / 2, 80)
+  await expect(sheet).toHaveCount(0)
+
+  // A note opens to write more.
+  await page.getByRole('button', { name: 'New item', exact: true }).click()
+  await page.keyboard.type('Ideas // for the trip')
+  await page.keyboard.press('Enter')
+  await expect(sheet).toHaveCount(0)
+  await expect(page.getByRole('complementary', { name: 'Editor' })).toBeVisible()
+  await expect(page.locator('#item-title')).toHaveValue('Ideas')
 })

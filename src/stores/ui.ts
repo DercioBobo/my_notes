@@ -19,6 +19,8 @@ export const useUiStore = defineStore('ui', () => {
   const sidebarOpen = ref(false)
   /** Incremented to ask the capture bar to take focus. */
   const captureFocusTick = ref(0)
+  /** Phones: the sheet the + button opens. */
+  const addSheetOpen = ref(false)
   const toasts = ref<Toast[]>([])
   /** Number of open dialogs (shortcuts are paused while one is open). */
   const openModals = ref(0)
@@ -64,6 +66,7 @@ export const useUiStore = defineStore('ui', () => {
     cheatSheetOpen,
     sidebarOpen,
     captureFocusTick,
+    addSheetOpen,
     toasts,
     openModals,
     reminderPickerFor,

@@ -24,10 +24,22 @@ const props = withDefaults(
     forceKind?: ItemKind
     /** Captured in the Today view: the new item is added to Today. */
     planToday?: boolean
+    /** List suggestions above the bar (the phone sheet sits at the bottom). */
+    suggestUp?: boolean
   }>(),
-  { defaultListId: INBOX_ID, standalone: false, forceKind: undefined, planToday: false },
+  {
+    defaultListId: INBOX_ID,
+    standalone: false,
+    forceKind: undefined,
+    planToday: false,
+    suggestUp: false,
+  },
 )
-const emit = defineEmits<{ saved: [result: CaptureResult, stay: boolean]; escape: [] }>()
+const emit = defineEmits<{
+  saved: [result: CaptureResult, stay: boolean]
+  escape: []
+  text: [value: string]
+}>()
 
 const data = useDataStore()
 const ui = useUiStore()
@@ -271,9 +283,18 @@ function focus() {
   input.value?.focus({ preventScroll: true })
 }
 
+/** Replaces the text (the sheet's quick buttons), cursor at the end. */
+function setText(value: string) {
+  text.value = value
+  caret.value = value.length
+  focus()
+  nextTick(() => input.value?.setSelectionRange(value.length, value.length))
+}
+watch(text, (v) => emit('text', v))
+
 watch(() => ui.captureFocusTick, focus)
 onMounted(focus)
-defineExpose({ focus })
+defineExpose({ focus, setText })
 </script>
 
 <template>
@@ -292,7 +313,11 @@ defineExpose({ focus })
             ? 'Making tasks. Click to make notes instead'
             : 'Making notes. Click to make tasks instead'
         "
-        :aria-label="settings.captureKind === 'task' ? 'New items are tasks. Switch to notes' : 'New items are notes. Switch to tasks'"
+        :aria-label="
+          settings.captureKind === 'task'
+            ? 'New items are tasks. Switch to notes'
+            : 'New items are notes. Switch to tasks'
+        "
         data-capture-kind
         @mousedown.prevent
         @click="toggleKind"
@@ -349,7 +374,11 @@ defineExpose({ focus })
         v-if="canSpeak"
         type="button"
         class="flex size-8 shrink-0 items-center justify-center rounded-full transition-colors"
-        :class="listening ? 'animate-pulse bg-danger text-white' : 'text-muted hover:bg-fill hover:text-ink'"
+        :class="
+          listening
+            ? 'animate-pulse bg-danger text-white'
+            : 'text-muted hover:bg-fill hover:text-ink'
+        "
         :aria-label="listening ? 'Stop listening' : 'Speak instead of typing'"
         :aria-pressed="!!listening"
         :title="listening ? 'Stop listening' : 'Speak (e.g. “remind me to call mom tomorrow at 9”)'"
@@ -377,7 +406,8 @@ defineExpose({ focus })
         v-if="showSuggestions"
         id="capture-suggestions"
         role="listbox"
-        class="glass absolute inset-x-0 top-full z-30 mt-2 overflow-hidden rounded-2xl p-1.5"
+        class="glass absolute inset-x-0 z-30 overflow-hidden rounded-2xl p-1.5"
+        :class="suggestUp ? 'bottom-full mb-2' : 'top-full mt-2'"
       >
         <li
           v-for="(s, i) in suggestions"

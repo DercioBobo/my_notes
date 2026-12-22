@@ -22,6 +22,9 @@ function holdKeyboard() {
   setTimeout(() => el.remove(), 1500)
 }
 
+/** Below Tailwind's md: the phone layout. */
+export const PHONE_QUERY = '(max-width: 767.98px)'
+
 /** New items that open in the editor straight away. */
 export function useNewItem() {
   const route = useRoute()
@@ -42,13 +45,21 @@ export function useNewItem() {
   }
 
   /**
-   * The + button and the C key. A note: an empty note, opened with the cursor in its title.
+   * The + button and the C key. Phones: the add sheet. Otherwise a note: an empty note, opened with the cursor in its title.
    * A task: the cursor goes to the capture bar instead (a task is usually just its title, and
    * Enter there saves it without opening, like any captured task).
    * `newTab` (the tabs' + button) always opens an empty item.
    */
   async function createAndOpen(newTab = false) {
     holdKeyboard()
+    // Phones: the sheet at the bottom (see AddSheet).
+    if (!newTab && window.matchMedia(PHONE_QUERY).matches) {
+      if (route.name !== 'list' && route.name !== 'view') {
+        await router.push(scopeRoute({ kind: 'list', id: INBOX_ID }))
+      }
+      ui.addSheetOpen = true
+      return
+    }
     const inList = route.name === 'list' || route.name === 'view'
     let scope: Scope = inList ? scopeFromRoute(route) : { kind: 'list', id: INBOX_ID }
     // New items don't belong in Completed or Trash.

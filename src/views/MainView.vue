@@ -24,6 +24,7 @@ import {
   Trash2,
 } from '@lucide/vue'
 import CaptureBar from '@/components/CaptureBar.vue'
+import AddSheet from '@/components/AddSheet.vue'
 import ItemRow from '@/components/ItemRow.vue'
 import ItemEditor from '@/components/ItemEditor.vue'
 import PaneResizer from '@/components/PaneResizer.vue'
@@ -790,6 +791,14 @@ onBeforeUnmount(() => ui.clearMarked())
         </template>
       </div>
 
+      <AddSheet
+        v-if="ui.addSheetOpen"
+        :default-list-id="defaultListId"
+        :force-kind="forceKind"
+        :in-today="isToday"
+        @saved="onSaved"
+        @close="ui.addSheetOpen = false"
+      />
       <button
         v-if="!selecting"
         type="button"
