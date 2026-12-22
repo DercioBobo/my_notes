@@ -942,3 +942,65 @@ test('phones: + opens a sheet at the bottom to add several tasks, notes open', a
   await expect(page.getByRole('complementary', { name: 'Editor' })).toBeVisible()
   await expect(page.locator('#item-title')).toHaveValue('Ideas')
 })
+
+test('phones: swiping the add sheet down closes it, and the page does not reload', async ({
+  page,
+  isMobile,
+}) => {
+  // eslint-disable-next-line playwright/no-skipped-test -- a touch gesture
+  test.skip(!isMobile, 'Phones')
+  await page.goto('/')
+  const sheet = page.getByRole('dialog', { name: 'New item' })
+  const plus = page.getByRole('button', { name: 'New item', exact: true })
+  const cdp = await page.context().newCDPSession(page)
+  const touch = (type: string, x: number, y: number) =>
+    cdp.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: type === 'touchEnd' ? [] : [{ x, y }],
+    })
+  // The finger moving down in steps, `ms` apart: the timing is the gesture.
+  const swipe = async (x: number, y: number, by: number, ms: number) => {
+    await touch('touchStart', x, y)
+    for (let i = 1; i <= 6; i++) {
+      await touch('touchMove', x, y + (by * i) / 6)
+      await new Promise((r) => setTimeout(r, ms))
+    }
+    await touch('touchEnd', x, y + by)
+  }
+  // Count the moves the browser was told not to use (that is what starts pull-to-refresh).
+  await page.evaluate(() => {
+    const w = window as unknown as { kept: number }
+    w.kept = 0
+    document.addEventListener('touchmove', (e) => e.defaultPrevented && w.kept++)
+  })
+  const kept = () => page.evaluate(() => (window as unknown as { kept: number }).kept)
+
+  await plus.click()
+  await expect(sheet).toBeVisible()
+  // Once it has finished sliding up.
+  const settle = () =>
+    sheet.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+  await settle()
+  expect(await page.evaluate(() => document.documentElement.style.overscrollBehaviorY)).toBe('none')
+  const box = (await sheet.boundingBox())!
+
+  // A small slow pull springs back.
+  await swipe(box.x + box.width / 2, box.y + 10, 30, 60)
+  await expect(sheet).toBeVisible()
+
+  // From the handle, far enough: closes.
+  await swipe(box.x + box.width / 2, box.y + 10, 160, 30)
+  await expect(sheet).toHaveCount(0)
+  expect(await kept()).toBeGreaterThan(0)
+  expect(await page.evaluate(() => document.documentElement.style.overscrollBehaviorY)).toBe('')
+
+  // Starting on a quick button: closes too, without pressing it.
+  await plus.click()
+  await page.keyboard.type('Milk')
+  await settle()
+  const pin = sheet.getByRole('button', { name: 'Pin', exact: true })
+  const p = (await pin.boundingBox())!
+  await swipe(p.x + p.width / 2, p.y + p.height / 2, 140, 30)
+  await expect(sheet).toHaveCount(0)
+  await expect(page.getByRole('list', { name: 'Inbox items' })).not.toContainText('Milk')
+})

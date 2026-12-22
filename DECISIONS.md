@@ -130,7 +130,7 @@ Choices made while building, where the brief left room. Each one picks the simpl
 
 - On phones (below 768 px) + opens a sheet at the bottom, just above the keyboard, where the thumb is (the capture bar at the top was a long reach and could hide under the keyboard). Computers keep + and C putting the cursor in the capture bar, which is already in view.
 - The sheet holds the same capture bar, so everything typed works the same (#list, !, times, every …, //, the microphone). Its buttons only add those words: Add to Today, 6 PM today, Tomorrow 9 AM, Next Mon 9 AM (one reminder at a time; tap again to take it out), Pin, and List (adds `#`; the list suggestions open above the bar).
-- Tasks: Enter saves and the sheet stays, saying what was added. Notes: Enter saves and opens the note. Closes with a swipe down on the handle, a tap outside, Esc, or going to another page.
+- Tasks: Enter saves and the sheet stays, saying what was added. Notes: Enter saves and opens the note. Closes with a swipe down anywhere on it but the text field (pull-to-refresh is off while it is open), a tap outside, Esc, or going to another page.
 - The sheet sits above the keyboard on iPhone through the visual viewport; Android already shrinks the page (`interactive-widget=resizes-content`).
 - Phones also lose the Code block button on the note toolbar (the inline Code button was already hidden); /code still makes one.
 

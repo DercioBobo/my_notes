@@ -29,13 +29,19 @@ function measure() {
   const vv = window.visualViewport
   keyboard.value = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0
 }
+/** Chrome on Android reloads on a downward pull at the top of the page: not while the sheet is open. */
+const root = document.documentElement
+let overscroll = ''
 onMounted(() => {
+  overscroll = root.style.overscrollBehaviorY
+  root.style.overscrollBehaviorY = 'none'
   ui.openModals++
   measure()
   window.visualViewport?.addEventListener('resize', measure)
   window.visualViewport?.addEventListener('scroll', measure)
 })
 onBeforeUnmount(() => {
+  root.style.overscrollBehaviorY = overscroll
   ui.openModals--
   window.visualViewport?.removeEventListener('resize', measure)
   window.visualViewport?.removeEventListener('scroll', measure)
@@ -84,18 +90,31 @@ function onSaved(result: CaptureResult, stay: boolean) {
 }
 
 // ------------------------------------------------------------ swipe down to close
+/** Anywhere on the sheet but the text field (and the list suggestions); it follows the finger. */
 let startY: number | null = null
+let startAt = 0
 const pull = ref(0)
+const dragging = ref(false)
 function onTouchStart(e: TouchEvent) {
-  startY = e.touches[0]?.clientY ?? null
+  const target = e.target as HTMLElement
+  if (e.touches.length !== 1 || target.closest('input, [role="listbox"]')) return
+  startY = e.touches[0]!.clientY
+  startAt = e.timeStamp
 }
 function onTouchMove(e: TouchEvent) {
   if (startY === null) return
-  pull.value = Math.max(0, (e.touches[0]?.clientY ?? startY) - startY)
+  const dy = e.touches[0]!.clientY - startY
+  // Not cancelable: the browser has already taken the gesture.
+  if (e.cancelable) e.preventDefault()
+  dragging.value = true
+  pull.value = Math.max(0, dy)
 }
-function onTouchEnd() {
-  if (pull.value > 70) emit('close')
+function onTouchEnd(e: TouchEvent) {
+  if (startY === null) return
+  const fast = pull.value > 30 && e.timeStamp - startAt < 250
+  if (pull.value > 70 || fast) emit('close')
   startY = null
+  dragging.value = false
   pull.value = 0
 }
 
@@ -106,15 +125,17 @@ const chipClass = (on: boolean) =>
 const panelStyle = computed(() => ({
   bottom: `${keyboard.value}px`,
   transform: pull.value ? `translateY(${pull.value}px)` : undefined,
+  transition: dragging.value ? 'none' : 'transform 0.2s var(--ease-ios)',
 }))
 </script>
 
 <template>
   <Teleport to="body">
     <div
-      class="fixed inset-0 z-50 bg-black/25 dark:bg-black/50"
+      class="fixed inset-0 z-50 touch-none bg-black/25 dark:bg-black/50"
       data-add-sheet-backdrop
       @pointerdown.self="emit('close')"
+      @touchmove.self.prevent
     >
       <div
         role="dialog"
@@ -123,15 +144,12 @@ const panelStyle = computed(() => ({
         class="sheet-up absolute inset-x-0 rounded-t-3xl border-t border-line bg-raised px-3 pt-1.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-2xl"
         :style="panelStyle"
         data-add-sheet
+        @touchstart.passive="onTouchStart"
+        @touchmove="onTouchMove"
+        @touchend="onTouchEnd"
+        @touchcancel="onTouchEnd"
       >
-        <div
-          class="flex h-6 items-center justify-center"
-          aria-hidden="true"
-          @touchstart.passive="onTouchStart"
-          @touchmove.passive="onTouchMove"
-          @touchend="onTouchEnd"
-          @touchcancel="onTouchEnd"
-        >
+        <div class="flex h-6 touch-none items-center justify-center" aria-hidden="true">
           <span class="h-1.5 w-10 rounded-full bg-line" />
         </div>
 
