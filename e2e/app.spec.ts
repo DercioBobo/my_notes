@@ -742,3 +742,67 @@ test('table columns are resized by dragging their edge (computer)', async ({ pag
     .poll(async () => Math.round((await first.boundingBox())!.width))
     .toBeGreaterThan(before.width + 40)
 })
+
+test('holding a row on a phone picks it, and leaves no floating copy behind', async ({
+  page,
+  isMobile,
+}) => {
+  // eslint-disable-next-line playwright/no-skipped-test -- a touch gesture
+  test.skip(!isMobile, 'Touch only')
+  await page.goto('/')
+  const capture = await readyCapture(page, isMobile)
+  for (const t of ['- First', '- Second', '- Third']) {
+    await capture.fill(t)
+    await capture.press('Shift+Enter')
+  }
+  const row = page
+    .getByRole('list', { name: 'Inbox items' })
+    .getByRole('listitem')
+    .filter({ hasText: 'First' })
+  await page.getByRole('heading', { level: 1 }).click() // keyboard away
+  const box = (await row.boundingBox())!
+  const x = box.x + box.width / 2
+  const y = box.y + box.height / 2
+  // A finger held down for a while: the timing is the gesture.
+  const hold = (ms: number) => new Promise((r) => setTimeout(r, ms))
+  const cdp = await page.context().newCDPSession(page)
+  const touch = (type: string, px: number, py: number) =>
+    cdp.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: type === 'touchEnd' ? [] : [{ x: px, y: py }],
+    })
+  // A slightly shaky finger: held, moved 3 px, held past the long press.
+  await touch('touchStart', x, y)
+  await hold(300)
+  await touch('touchMove', x + 3, y + 2)
+  await hold(450)
+  await touch('touchEnd', x + 3, y + 2)
+
+  await expect(row.getByRole('checkbox', { name: 'Select First' })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  )
+  await expect(page.locator('.sortable-fallback')).toHaveCount(0)
+  await expect(page.locator('.sortable-chosen, .sortable-drag')).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Cancel' }).click()
+
+  // Hold, then really move: it is a drag. First (the oldest, at the bottom) goes to the top.
+  const top = (await page
+    .getByRole('list', { name: 'Inbox items' })
+    .getByRole('listitem')
+    .filter({ hasText: 'Third' })
+    .boundingBox())!
+  const toY = top.y + top.height * 0.2
+  await touch('touchStart', x, y)
+  await hold(300)
+  for (let i = 1; i <= 10; i++) {
+    await touch('touchMove', x, y + ((toY - y) * i) / 10)
+    await hold(30)
+  }
+  await touch('touchEnd', x, toY)
+  const titles = page.getByRole('list', { name: 'Inbox items' }).getByRole('listitem')
+  await expect(titles.nth(0)).toContainText('First')
+  await expect(page.locator('.sortable-fallback')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Cancel' })).toHaveCount(0)
+})

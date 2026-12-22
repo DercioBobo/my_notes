@@ -1,6 +1,25 @@
 import { onBeforeUnmount, watch, type Ref } from 'vue'
 import Sortable from 'sortablejs'
 
+/** True while a row is really being dragged (it moved), so a long press doesn't also pick it. */
+export const dragging = { now: false }
+
+/**
+ * SortableJS's destroy() during a drag (e.g. a long press switched on picking items) leaves its
+ * floating copy of the row on screen and the row lifted. Clear both.
+ */
+function cleanUp(node: HTMLElement) {
+  document.querySelectorAll('.sortable-fallback').forEach((e) => e.remove())
+  node
+    .querySelectorAll<HTMLElement>('.sortable-chosen, .sortable-ghost, .sortable-drag')
+    .forEach((e) => {
+      e.classList.remove('sortable-chosen', 'sortable-ghost', 'sortable-drag')
+      e.style.transform = ''
+      e.style.willChange = ''
+    })
+  dragging.now = false
+}
+
 /**
  * Drag-to-reorder for a list of elements rendered by Vue.
  * SortableJS moves the DOM node; we put it back and let Vue re-render from the data,
@@ -14,8 +33,10 @@ export function useSortable(
   let sortable: Sortable | null = null
 
   function destroy() {
+    const node = sortable?.el
     sortable?.destroy()
     sortable = null
+    if (node) cleanUp(node)
   }
 
   watch(
@@ -30,12 +51,19 @@ export function useSortable(
         delay: 220,
         delayOnTouchOnly: true,
         touchStartThreshold: 6,
+        // The floating copy appears only once the finger really moves (not for a shaky hold).
+        fallbackTolerance: 8,
+        fallbackClass: 'sortable-fallback',
         filter: '[data-no-drag]',
         preventOnFilter: false,
         ghostClass: 'sortable-ghost',
         chosenClass: 'sortable-chosen',
         dragClass: 'sortable-drag',
+        onMove() {
+          dragging.now = true
+        },
         onEnd(evt) {
+          dragging.now = false
           const { oldIndex, newIndex, item, from } = evt
           if (oldIndex === undefined || newIndex === undefined || oldIndex === newIndex) return
           // Undo the DOM move; Vue will render the new order from the data.

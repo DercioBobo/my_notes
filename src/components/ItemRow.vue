@@ -28,6 +28,7 @@ import { useDataStore } from '@/stores/data'
 import { useMenuStore } from '@/stores/menu'
 import { listColorVar, useItemActions } from '@/composables/useItemActions'
 import { SWIPE_THRESHOLD, useSwipe } from '@/composables/useSwipe'
+import { dragging } from '@/composables/useSortable'
 
 const props = defineProps<{
   item: ItemRecord
@@ -117,7 +118,7 @@ function onPressStart(e: PointerEvent) {
   pressY = e.clientY
   clearTimeout(pressTimer)
   pressTimer = setTimeout(() => {
-    if (swipe.swiping.value) return
+    if (swipe.swiping.value || dragging.now) return
     longPressed = true
     navigator.vibrate?.(10)
     emit('mark')
