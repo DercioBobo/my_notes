@@ -15,9 +15,13 @@ import {
   PinOff,
   SquareCheck,
   StickyNote,
+  Sun,
+  SunDim,
   Trash2,
   X,
 } from '@lucide/vue'
+import { nextAfterDue, type Repeat } from '@/lib/repeat'
+import { dayKey } from '@/lib/today'
 import * as repo from '@/db/repo'
 import { INBOX_ID, type ItemRecord } from '@/db/types'
 import { useDataStore } from '@/stores/data'
@@ -55,6 +59,16 @@ export function useItemActions() {
 
   async function toggleComplete(item: ItemRecord) {
     await repo.toggleComplete(item.id)
+    // A repeating task moves on to its next date instead of being ticked off.
+    if (item.kind === 'task' && !item.completed && item.repeat) {
+      // The same date the database just worked out (the list updates a moment later).
+      const next = nextAfterDue(item.repeat, item.remindAt, Date.now())
+      const { remindAt, plannedOn } = item
+      ui.toast(`Done. Next: ${formatWhen(next)}`, {
+        label: 'Undo',
+        run: () => repo.updateItem(item.id, { remindAt, plannedOn }),
+      })
+    }
   }
 
   async function toggleKind(item: ItemRecord) {
@@ -66,12 +80,22 @@ export function useItemActions() {
     })
   }
 
-  async function setReminder(item: ItemRecord, at: number | null) {
+  async function setReminder(item: ItemRecord, at: number | null, repeat?: Repeat | null) {
     const before = item.remindAt
-    await repo.setReminder(item.id, at)
+    const beforeRepeat = item.repeat
+    await repo.setReminder(item.id, at, repeat)
     ui.toast(at === null ? 'Reminder removed' : `Reminder set for ${formatWhen(at)}`, {
       label: 'Undo',
-      run: () => repo.setReminder(item.id, before),
+      run: () => repo.setReminder(item.id, before, beforeRepeat),
+    })
+  }
+
+  async function toggleToday(item: ItemRecord) {
+    const on = item.plannedOn !== dayKey()
+    await repo.setPlannedToday(item.id, on)
+    ui.toast(on ? 'Added to Today' : 'Removed from Today', {
+      label: 'Undo',
+      run: () => repo.updateItem(item.id, { plannedOn: item.plannedOn }),
     })
   }
 
@@ -166,9 +190,15 @@ export function useItemActions() {
     const share: MenuEntry[] = supabaseConfigured
       ? [{ label: 'Share link…', icon: Share2, run: () => (ui.shareFor = item.id) }]
       : []
+    const today: MenuEntry = {
+      label: item.plannedOn === dayKey() ? 'Remove from Today' : 'Add to Today',
+      icon: item.plannedOn === dayKey() ? SunDim : Sun,
+      run: () => toggleToday(item),
+    }
     return [
       ...tab,
       ...done,
+      today,
       {
         label: item.remindAt !== null ? `Reminder · ${formatWhen(item.remindAt)}` : 'Remind me',
         icon: Bell,
@@ -197,6 +227,7 @@ export function useItemActions() {
   return {
     openInNewTab,
     toggleComplete,
+    toggleToday,
     toggleKind,
     setReminder,
     pickReminder,

@@ -488,3 +488,104 @@ test('phones have no inline Code button in the note toolbar', async ({ page, isM
   const code = toolbar.getByRole('button', { name: 'Code', exact: true })
   await expect(code).toBeVisible({ visible: !isMobile })
 })
+
+test('Today: due and added items, and "Plan your day"', async ({ page, isMobile }) => {
+  await page.goto('/')
+  const capture = await readyCapture(page, isMobile)
+  await capture.fill('Pay bills !')
+  await capture.press('Shift+Enter')
+  await capture.fill('Call mom @today 23:59')
+  await capture.press('Shift+Enter')
+  await expect(page.getByRole('list', { name: 'Inbox items' })).toContainText('Call mom')
+
+  await showSidebar(page, isMobile)
+  await page.getByRole('button', { name: /Today$/ }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible()
+  const today = page.getByRole('list', { name: 'Today items' })
+  await expect(today).toContainText('Call mom')
+  await expect(today).not.toContainText('Pay bills')
+
+  // The pinned task is suggested; + adds it.
+  const suggestions = page.getByRole('list', { name: 'Suggestions for today' })
+  await suggestions.getByRole('button', { name: 'Add Pay bills to Today' }).click()
+  await expect(today).toContainText('Pay bills')
+  await expect(suggestions).toHaveCount(0)
+
+  // What is typed here is for today.
+  const here = captureBar(page)
+  await here.click()
+  await here.fill('Buy bread')
+  await here.press('Shift+Enter')
+  await expect(today).toContainText('Buy bread')
+})
+
+test('repeating reminders: typed or picked, and ticking off moves to the next date', async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto('/')
+  const capture = await readyCapture(page, isMobile)
+  await capture.fill('Water plants every sunday')
+  await expect(page.locator('[data-capture-when]:visible')).toContainText('Every Sun')
+  await capture.press('Shift+Enter')
+  const rows = page.getByRole('list', { name: 'Inbox items' })
+  const row = rows.getByRole('listitem').filter({ hasText: 'Water plants' })
+  await expect(row).toContainText('Every Sun')
+
+  await row.getByRole('checkbox', { name: 'Mark Water plants as done' }).click()
+  await expect(page.getByRole('status')).toContainText('Done. Next:')
+  // Still open, a week later.
+  await expect(row.getByRole('checkbox', { name: 'Mark Water plants as done' })).toBeVisible()
+  await expect(row).toContainText('Every Sun')
+
+  // The picker in the editor.
+  await capture.fill('Vitamins')
+  await capture.press('Enter')
+  await page.locator('[data-reminder-button]').click()
+  await page.locator('[data-repeat-select]').selectOption('day')
+  await page.getByRole('button', { name: 'Tomorrow' }).click()
+  await expect(page.locator('[data-reminder-button]')).toContainText('Every day')
+})
+
+test('Share → My Notes saves the shared page as a note', async ({ page }) => {
+  await page.goto('/share?title=Great%20recipe&url=https%3A%2F%2Ffood.example%2Fpie')
+  await expect(page.getByRole('list', { name: 'Inbox items' })).toContainText('Great recipe')
+  await expect(page.getByRole('status')).toContainText('Saved to Inbox')
+  await expect(page.locator('.ProseMirror a[href="https://food.example/pie"]')).toBeVisible()
+})
+
+test('speaking into the capture bar fills it in, with the reminder read', async ({
+  page,
+  isMobile,
+}) => {
+  // A stand-in for the browser's speech recognition that "hears" one sentence.
+  await page.addInitScript(() => {
+    class FakeRecognition {
+      onresult: ((e: unknown) => void) | null = null
+      onend: (() => void) | null = null
+      onerror: ((e: unknown) => void) | null = null
+      lang = ''
+      interimResults = false
+      continuous = false
+      start() {
+        setTimeout(() => {
+          const said = 'remind me to call mom tomorrow at 9 a.m.'
+          this.onresult?.({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: said } }] })
+          this.onend?.()
+        }, 50)
+      }
+      stop() {}
+      abort() {}
+    }
+    const w = window as unknown as Record<string, unknown>
+    w.SpeechRecognition = FakeRecognition
+    w.webkitSpeechRecognition = FakeRecognition
+  })
+  await page.goto('/')
+  const capture = await readyCapture(page, isMobile)
+  await page.getByRole('button', { name: 'Speak instead of typing' }).click()
+  await expect(capture).toHaveValue('Remind me to call mom tomorrow at 9am')
+  await expect(page.locator('[data-capture-when]:visible')).toContainText('Tomorrow')
+  await capture.press('Shift+Enter')
+  await expect(page.getByRole('list', { name: 'Inbox items' })).toContainText('call mom')
+})

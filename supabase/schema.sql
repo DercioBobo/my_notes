@@ -45,6 +45,9 @@ create table if not exists public.items (
 
 -- Added after the first version: projects created earlier get the column here.
 alter table public.items add column if not exists kind text not null default 'task';
+-- Repeating reminders and Today (see the end of this file).
+alter table public.items add column if not exists repeat jsonb;
+alter table public.items add column if not exists planned_on text;
 
 create index if not exists lists_user_seq_idx on public.lists (user_id, seq);
 create index if not exists items_user_seq_idx on public.items (user_id, seq);
@@ -315,7 +318,7 @@ create index if not exists items_remind_at_idx on public.items (remind_at)
 -- Reminders due now (up to an hour late) that were not pushed yet.
 create or replace view public.my_notes_due_reminders with (security_invoker = true) as
   select i.user_id, i.id as item_id, i.title, i.body_text, i.remind_at,
-         coalesce(l.id, 'inbox') as list_id
+         coalesce(l.id, 'inbox') as list_id, i.kind, i.repeat
   from public.items i
   left join public.lists l
     on l.user_id = i.user_id and l.id = i.list_id and l.deleted_at is null
@@ -336,8 +339,11 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- Marks the due reminders as sent and returns them (two runs at once never both get one).
-create or replace function public.my_notes_claim_due_reminders()
-returns table (user_id uuid, item_id text, list_id text, title text, body_text text, remind_at bigint)
+-- (Dropped first: its columns changed when repeating reminders came.)
+drop function if exists public.my_notes_claim_due_reminders();
+create function public.my_notes_claim_due_reminders()
+returns table (user_id uuid, item_id text, list_id text, title text, body_text text, remind_at bigint,
+               kind text, repeat jsonb)
 language sql security definer set search_path = public as $$
   with due as (select * from public.my_notes_due_reminders),
   claimed as (
@@ -346,9 +352,35 @@ language sql security definer set search_path = public as $$
     on conflict do nothing
     returning reminder_pushes.user_id, reminder_pushes.item_id, reminder_pushes.remind_at
   )
-  select c.user_id, c.item_id, d.list_id, d.title, left(d.body_text, 200), c.remind_at
+  select c.user_id, c.item_id, d.list_id, d.title, left(d.body_text, 200), c.remind_at, d.kind, d.repeat
   from claimed c join due d on d.user_id = c.user_id and d.item_id = c.item_id;
 $$;
 revoke all on function public.my_notes_has_due_reminders() from public, anon, authenticated;
 revoke all on function public.my_notes_claim_due_reminders() from public, anon, authenticated;
 grant execute on function public.my_notes_claim_due_reminders() to service_role;
+
+-- ---------------------------------------------------------------- repeating reminders, Today
+-- repeat: the rule as JSON ({ every, time, tz, days?, date?, month? }, see src/lib/repeat.ts).
+-- planned_on: 'YYYY-MM-DD' (the device's local date) when added to Today.
+
+-- Moves one reminder (server only): a repeating note to its next date after it was pushed,
+-- or a snooze from the notification. Only if the reminder is still the one that was pushed
+-- (a snooze may also follow the server's own move of a repeating reminder).
+create or replace function public.my_notes_move_reminder(
+  p_user uuid, p_item text, p_from bigint, p_to bigint, p_snooze boolean default false
+) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  update public.items
+     set remind_at = p_to,
+         updated_at = greatest(updated_at + 1, (extract(epoch from clock_timestamp()) * 1000)::bigint)
+   where user_id = p_user and id = p_item
+     and deleted_at is null and not purged and not completed
+     and (remind_at = p_from or (p_snooze and repeat is not null and remind_at > p_from));
+  get diagnostics n = row_count;
+  return n > 0;
+end;
+$$;
+revoke all on function public.my_notes_move_reminder(uuid, text, bigint, bigint, boolean) from public, anon, authenticated;
+grant execute on function public.my_notes_move_reminder(uuid, text, bigint, bigint, boolean) to service_role;

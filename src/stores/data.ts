@@ -2,9 +2,12 @@ import { defineStore } from 'pinia'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { liveQuery, type Subscription } from 'dexie'
 import { db } from '@/db/db'
+import { inToday, todayItems } from '@/lib/today'
+import { useNow } from '@/composables/useNow'
 import { INBOX_ID, type ItemRecord, type ListRecord, type Scope, type ViewId } from '@/db/types'
 
 export const VIEW_TITLES: Record<ViewId, string> = {
+  today: 'Today',
   all: 'All',
   scheduled: 'Scheduled',
   pinned: 'Pinned',
@@ -30,6 +33,8 @@ export const useDataStore = defineStore('data', () => {
   const itemsLoaded = ref(false)
   const ready = computed(() => listsLoaded.value && itemsLoaded.value)
   const subs: Subscription[] = []
+  /** Today's items change at midnight and as reminders come due. */
+  const now = useNow()
 
   function start() {
     if (subs.length) return
@@ -99,6 +104,8 @@ export const useDataStore = defineStore('data', () => {
     let notes = 0
     let completed = 0
     let trash = 0
+    let today = 0
+    const t = now.value
     for (const item of items.value) {
       if (item.deletedAt) {
         trash++
@@ -109,23 +116,29 @@ export const useDataStore = defineStore('data', () => {
         continue
       }
       all++
+      if (inToday(item, t)) today++
       if (item.pinned) pinned++
       if (isScheduled(item)) scheduled++
       if (item.kind === 'note') notes++
       const id = effectiveListId(item)
       perList.set(id, (perList.get(id) ?? 0) + 1)
     }
-    return { perList, all, scheduled, pinned, notes, completed, trash }
+    return { perList, today, all, scheduled, pinned, notes, completed, trash }
   })
 
   /** Items for a list or view: `open` is the main list, `completed` the collapsed section. */
-  function itemsFor(scope: Scope): { open: ItemRecord[]; completed: ItemRecord[] } {
+  function itemsFor(
+    scope: Scope,
+    at: number = now.value,
+  ): { open: ItemRecord[]; completed: ItemRecord[] } {
     const live = items.value.filter((i) => !i.deletedAt)
     if (scope.kind === 'list') {
       const mine = live.filter((i) => effectiveListId(i) === scope.id)
       return split(mine)
     }
     switch (scope.id) {
+      case 'today':
+        return todayItems(live, at)
       case 'all':
         return split(live)
       case 'scheduled':

@@ -30,6 +30,18 @@ export default defineConfig({
         display: 'standalone',
         background_color: '#f2f2f7',
         theme_color: '#f2f2f7',
+        // Android: My Notes in the Share menu once installed. Saved by public/push-sw.js.
+        share_target: {
+          action: '/share-target',
+          method: 'POST',
+          enctype: 'multipart/form-data',
+          params: {
+            title: 'title',
+            text: 'text',
+            url: 'url',
+            files: [{ name: 'images', accept: ['image/*'] }],
+          },
+        },
         icons: [
           { src: 'pwa-64x64.png', sizes: '64x64', type: 'image/png' },
           { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },

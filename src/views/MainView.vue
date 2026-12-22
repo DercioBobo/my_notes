@@ -18,6 +18,7 @@ import {
   Plus,
   Search,
   StickyNote,
+  Sun,
   Trash2,
 } from '@lucide/vue'
 import CaptureBar from '@/components/CaptureBar.vue'
@@ -44,6 +45,9 @@ import { useNewItem } from '@/composables/useNewItem'
 import { supabaseConfigured } from '@/sync/supabase'
 import { neighbours, useSortable } from '@/composables/useSortable'
 import { useMediaQuery } from '@/composables/useMediaQuery'
+import { useNow } from '@/composables/useNow'
+import { suggestionReason, todaySuggestions } from '@/lib/today'
+import { setPlannedToday } from '@/db/repo'
 
 const route = useRoute()
 const router = useRouter()
@@ -73,6 +77,7 @@ const color = computed(() => {
   const s = scope.value
   if (s.kind === 'list') return list.value ? listColorVar(list.value.color) : 'var(--accent)'
   return {
+    today: 'var(--c-blue)',
     all: 'var(--ink)',
     scheduled: 'var(--c-red)',
     pinned: 'var(--c-orange)',
@@ -82,7 +87,19 @@ const color = computed(() => {
   }[s.id]
 })
 
-const groups = computed(() => data.itemsFor(scope.value))
+const now = useNow()
+const groups = computed(() => data.itemsFor(scope.value, now.value))
+const isToday = computed(() => scope.value.kind === 'view' && scope.value.id === 'today')
+
+// ------------------------------------------------------------ Today: plan your day
+const suggestions = computed(() =>
+  isToday.value ? todaySuggestions(data.items, now.value) : [],
+)
+const showSuggestions = ref(true)
+async function addToToday(item: ItemRecord) {
+  await setPlannedToday(item.id, true)
+  ui.toast('Added to Today', { label: 'Undo', run: () => setPlannedToday(item.id, false) })
+}
 const showCompleted = ref(false)
 const canCapture = computed(
   () => !(scope.value.kind === 'view' && ['completed', 'trash'].includes(scope.value.id)),
@@ -200,6 +217,7 @@ function onSaved(result: CaptureResult, stay: boolean) {
     (s.kind === 'list' && s.id === result.listId) ||
     (s.kind === 'view' &&
       (s.id === 'all' ||
+        s.id === 'today' ||
         (s.id === 'pinned' && result.item.pinned) ||
         (s.id === 'notes' && result.item.kind === 'note') ||
         (s.id === 'scheduled' && result.item.remindAt !== null)))
@@ -283,6 +301,11 @@ const empty = computed(() => {
         }
   }
   return {
+    today: {
+      icon: Sun,
+      title: 'Nothing for today',
+      text: 'Items due today show up here. Add more from "Plan your day" below, or type above: what you add here is for today.',
+    },
     all: { icon: Layers, title: 'Nothing here yet', text: 'Everything you capture shows up here.' },
     scheduled: {
       icon: CalendarClock,
@@ -612,7 +635,12 @@ onBeforeUnmount(() => ui.clearMarked())
       </header>
 
       <div v-if="canCapture" class="relative z-20 px-3 pt-3 pb-1 md:px-7">
-        <CaptureBar :default-list-id="defaultListId" :force-kind="forceKind" @saved="onSaved" />
+        <CaptureBar
+          :default-list-id="defaultListId"
+          :force-kind="forceKind"
+          :plan-today="isToday"
+          @saved="onSaved"
+        />
       </div>
       <p v-else-if="isTrash" class="px-4 pt-1 text-[13px] text-muted md:px-8">
         Items are deleted for ever after 30 days.
@@ -673,6 +701,48 @@ onBeforeUnmount(() => ui.clearMarked())
                 @open-tab="openInTab(item)"
                 @mark="toggleMark(item)"
               />
+            </ul>
+          </section>
+
+          <section v-if="suggestions.length" class="mt-6" aria-label="Plan your day">
+            <button
+              type="button"
+              class="flex items-center gap-1.5 rounded-lg px-3 py-2 text-[14px] font-semibold text-muted hover:text-ink"
+              :aria-expanded="showSuggestions"
+              @click="showSuggestions = !showSuggestions"
+            >
+              <ChevronRight
+                :size="16"
+                class="transition-transform duration-200"
+                :class="{ 'rotate-90': showSuggestions }"
+              />
+              Plan your day
+            </button>
+            <ul v-if="showSuggestions" class="space-y-px" aria-label="Suggestions for today">
+              <li
+                v-for="s in suggestions"
+                :key="s.id"
+                class="flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-fill"
+              >
+                <button
+                  type="button"
+                  class="flex size-7 shrink-0 items-center justify-center rounded-full text-accent hover:bg-accent-soft"
+                  :aria-label="`Add ${s.title || 'Untitled'} to Today`"
+                  title="Add to Today"
+                  @click="addToToday(s)"
+                >
+                  <Plus :size="18" />
+                </button>
+                <button type="button" class="min-w-0 flex-1 text-left" @click="open(s)">
+                  <span class="block truncate text-[15px] text-ink">{{ s.title || 'Untitled' }}</span>
+                  <span class="block truncate text-[12px] text-muted">
+                    {{ data.listName(data.effectiveListId(s))
+                    }}<template v-if="suggestionReason(s, now)">
+                      · {{ suggestionReason(s, now) }}</template
+                    >
+                  </span>
+                </button>
+              </li>
             </ul>
           </section>
         </template>

@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { CircleCheck, CornerDownLeft, Inbox, Plus, StickyNote } from '@lucide/vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { CircleCheck, CornerDownLeft, Inbox, Mic, Plus, Square, StickyNote } from '@lucide/vue'
+import { listen, voiceAvailable, type Listening } from '@/lib/voice'
 import CaptureChips from './CaptureChips.vue'
 import { captureItem, type CaptureResult } from '@/db/repo'
 import { INBOX_ID, type ItemKind } from '@/db/types'
 import { parseCapture, tagAtCaret } from '@/lib/parseCapture'
 import { formatWhen } from '@/lib/when'
+import { formatRepeat } from '@/lib/repeat'
 import { normalizeName, tagToListName } from '@/lib/text'
 import { useDataStore } from '@/stores/data'
 import { useUiStore } from '@/stores/ui'
@@ -20,8 +22,10 @@ const props = withDefaults(
     standalone?: boolean
     /** Always make this kind (the Notes view only makes notes). */
     forceKind?: ItemKind
+    /** Captured in the Today view: the new item is added to Today. */
+    planToday?: boolean
   }>(),
-  { defaultListId: INBOX_ID, standalone: false, forceKind: undefined },
+  { defaultListId: INBOX_ID, standalone: false, forceKind: undefined, planToday: false },
 )
 const emit = defineEmits<{ saved: [result: CaptureResult, stay: boolean]; escape: [] }>()
 
@@ -75,9 +79,11 @@ function setEntryKind(k: ItemKind) {
   focus()
 }
 const placeholder = computed(() => `New ${baseKind.value} in ${targetName.value}`)
-const whenLabel = computed(() =>
-  parsed.value?.remindAt != null ? formatWhen(parsed.value.remindAt) : null,
-)
+const whenLabel = computed(() => {
+  const p = parsed.value
+  if (p?.remindAt == null) return null
+  return p.repeat ? `${formatRepeat(p.repeat)} · ${formatWhen(p.remindAt)}` : formatWhen(p.remindAt)
+})
 
 function toggleKind() {
   entryKind.value = null
@@ -164,7 +170,14 @@ async function save(stay = false) {
     entryKind.value = null
     const options = parseOptions.value
     ignoredWhen.value = null
-    const result = await captureItem(value, props.defaultListId, baseKind.value, chosen, options)
+    const result = await captureItem(
+      value,
+      props.defaultListId,
+      baseKind.value,
+      chosen,
+      options,
+      !!props.planToday,
+    )
     if (!result) {
       text.value = value
       return
@@ -225,6 +238,32 @@ function onKeydown(e: KeyboardEvent) {
     window.dispatchEvent(new CustomEvent('mynotes:select-first'))
   }
 }
+
+// ------------------------------------------------------------ voice
+const canSpeak = voiceAvailable()
+const listening = ref<Listening | null>(null)
+
+function toggleVoice() {
+  if (listening.value) {
+    listening.value.stop()
+    return
+  }
+  const before = text.value.trim()
+  const join = (words: string) => (before ? `${before} ${words}` : words)
+  listening.value = listen(
+    (words) => {
+      text.value = join(words)
+      caret.value = text.value.length
+    },
+    (error) => {
+      listening.value = null
+      if (error) ui.toast(error)
+      focus()
+    },
+  )
+  if (!listening.value) ui.toast('Speech is not available here.')
+}
+onBeforeUnmount(() => listening.value?.stop())
 
 function focus() {
   input.value?.focus({ preventScroll: true })
@@ -302,8 +341,23 @@ defineExpose({ focus })
         v-else-if="focused"
         class="hidden text-[12px] whitespace-nowrap text-faint md:inline"
         aria-hidden="true"
-        >#list · ! pin · @time · // note</span
+        >#list · ! pin · tomorrow 9am · every mon · // note</span
       >
+      <button
+        v-if="canSpeak"
+        type="button"
+        class="flex size-8 shrink-0 items-center justify-center rounded-full transition-colors"
+        :class="listening ? 'animate-pulse bg-danger text-white' : 'text-muted hover:bg-fill hover:text-ink'"
+        :aria-label="listening ? 'Stop listening' : 'Speak instead of typing'"
+        :aria-pressed="!!listening"
+        :title="listening ? 'Stop listening' : 'Speak (e.g. “remind me to call mom tomorrow at 9”)'"
+        data-capture-voice
+        @mousedown.prevent
+        @click="toggleVoice"
+      >
+        <Square v-if="listening" :size="13" fill="currentColor" />
+        <Mic v-else :size="18" />
+      </button>
     </form>
     <!-- Phones: the chips get their own row, so the text keeps the full width. -->
     <CaptureChips

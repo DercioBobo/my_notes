@@ -175,6 +175,8 @@ describe('reminder alerts', () => {
     pinned: false,
     sortOrder: 0,
     remindAt: null,
+    repeat: null,
+    plannedOn: null,
     createdAt: 0,
     updatedAt: 0,
     deletedAt: null,

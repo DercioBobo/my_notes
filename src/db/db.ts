@@ -26,6 +26,18 @@ export class NotesDB extends Dexie {
             if (item.kind !== 'note') item.kind = 'task'
           }),
       )
+    // v3: repeating reminders and Today. Again only the local copy changes.
+    this.version(3)
+      .stores({})
+      .upgrade((tx) =>
+        tx
+          .table('items')
+          .toCollection()
+          .modify((item: { repeat?: unknown; plannedOn?: unknown }) => {
+            if (item.repeat === undefined) item.repeat = null
+            if (item.plannedOn === undefined) item.plannedOn = null
+          }),
+      )
   }
 }
 

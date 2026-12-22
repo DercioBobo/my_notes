@@ -19,6 +19,14 @@ const ui = useUiStore()
       >
         <span>{{ t.message }}</span>
         <button
+          v-if="t.extra"
+          type="button"
+          class="rounded-full px-3 py-1 font-semibold text-[#64b5ff] hover:bg-white/10"
+          @click="(t.extra.run(), ui.dismiss(t.id))"
+        >
+          {{ t.extra.label }}
+        </button>
+        <button
           v-if="t.action"
           type="button"
           class="rounded-full px-3 py-1 font-semibold text-[#64b5ff] hover:bg-white/10"

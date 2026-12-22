@@ -6,8 +6,9 @@
 // from supabase.com/dashboard/account/tokens). It:
 //   1. makes the VAPID keys and the cron secret once, kept in .env.local (never committed);
 //   2. gives them to the Edge Function as secrets;
-//   3. deploys supabase/functions/send-reminders;
-//   4. runs supabase/schema.sql (tables, functions);
+//   3. runs supabase/schema.sql (tables, functions);
+//   4. deploys supabase/functions/send-reminders and snooze-reminder (no sign-in check: they
+//      check the cron secret, or a snooze token, themselves);
 //   5. schedules the job that calls the function every 30 seconds when a reminder is due.
 // The public VAPID key must also be set on Vercel as VITE_VAPID_PUBLIC_KEY (printed at the end).
 import { generateKeyPairSync, randomBytes } from 'node:crypto'
@@ -85,26 +86,30 @@ await call('/secrets', {
 })
 console.log('Function secrets set.')
 
-// ---------------------------------------------------------------- 3. deploy the function
+// ---------------------------------------------------------------- 3. deploy the functions
+// Each gets its index.ts plus shared files next to it (the app's repeat rules, the snooze token).
+const fnDir = (...p) => join(root, 'supabase', 'functions', ...p)
+const shared = {
+  'repeat.ts': join(root, 'src', 'lib', 'repeat.ts'),
+  'token.ts': fnDir('_shared', 'token.ts'),
+}
+async function deployFunction(name) {
+  const form = new FormData()
+  form.append('metadata', JSON.stringify({ name, entrypoint_path: 'index.ts', verify_jwt: false }))
+  for (const [file, path] of [['index.ts', fnDir(name, 'index.ts')], ...Object.entries(shared)]) {
+    form.append('file', new Blob([readFileSync(path)], { type: 'application/typescript' }), file)
+  }
+  await call(`/functions/deploy?slug=${name}`, { method: 'POST', body: form })
+  console.log(`Function ${name} deployed.`)
+}
 const slug = 'send-reminders'
-const form = new FormData()
-form.append(
-  'metadata',
-  JSON.stringify({ name: slug, entrypoint_path: 'index.ts', verify_jwt: false }),
-)
-form.append(
-  'file',
-  new Blob([readFileSync(join(root, 'supabase', 'functions', slug, 'index.ts'))], {
-    type: 'application/typescript',
-  }),
-  'index.ts',
-)
-await call(`/functions/deploy?slug=${slug}`, { method: 'POST', body: form })
-console.log(`Function ${slug} deployed.`)
 
-// ---------------------------------------------------------------- 4. tables and functions
+// ---------------------------------------------------------------- 4. tables and functions (before the functions that use them)
 await sql(readFileSync(join(root, 'supabase', 'schema.sql'), 'utf8'))
 console.log('schema.sql applied.')
+
+await deployFunction(slug)
+await deployFunction('snooze-reminder')
 
 // ---------------------------------------------------------------- 5. the scheduled job
 await sql(`

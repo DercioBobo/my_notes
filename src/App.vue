@@ -11,7 +11,8 @@ import { useUiStore } from '@/stores/ui'
 import { useSettingsStore } from '@/stores/settings'
 import { useAuthStore } from '@/stores/auth'
 import { useSyncStore } from '@/stores/sync'
-import { purgeExpiredTrash } from '@/db/repo'
+import { purgeExpiredTrash, setReminder } from '@/db/repo'
+import { formatWhen } from '@/lib/when'
 import { syncEngine } from '@/sync/engine'
 import { supabaseConfigured } from '@/sync/supabase'
 import { useGlobalShortcuts } from '@/composables/useGlobalShortcuts'
@@ -36,8 +37,13 @@ onMounted(() => {
   data.start()
   // A tapped reminder notification (pushed while the app was closed) opens its item.
   navigator.serviceWorker?.addEventListener('message', (e: MessageEvent) => {
-    const msg = e.data as { type?: string; url?: string } | null
+    const msg = e.data as { type?: string; url?: string; itemId?: string; at?: number } | null
     if (msg?.type === 'open-url' && msg.url?.startsWith('/')) router.push(msg.url)
+    // A snooze button on a notification: the server may have done it too (same time).
+    if (msg?.type === 'snooze' && msg.itemId && typeof msg.at === 'number') {
+      const at = msg.at
+      setReminder(msg.itemId, at).then(() => useUiStore().toast(`Snoozed until ${formatWhen(at)}`))
+    }
   })
   // Items older than 30 days in the Trash are deleted for ever.
   purgeExpiredTrash()

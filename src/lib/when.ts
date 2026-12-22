@@ -8,7 +8,10 @@
  *  - A day without a time means 9:00 (tonight: 20:00). "@today" after 9:00 means the next full hour.
  *  - A weekday means the next one (today only if the time given is still ahead).
  *  - A date without a year means the next time that date comes round.
+ *  - Repeats: "every day 9am", "daily", "every weekday 8:30", "every sunday", "weekly", "monthly",
+ *    "every year". The first date is the next one to come round (9:00 when no time is given).
  */
+import { localTimeZone, nextOccurrence, ruleFor, type Repeat, type RepeatEvery } from './repeat'
 
 const MIN = 60_000
 const HOUR = 60 * MIN
@@ -167,6 +170,8 @@ function resolve(day: DayPart | null, time: TimePart | null, now: Date): number 
 export interface WhenMatch {
   /** The reminder time (ms). */
   at: number
+  /** "every …": the reminder repeats. */
+  repeat?: Repeat
   /** Position of the "@…" text in the input, so it can be removed from the title. */
   start: number
   end: number
@@ -196,7 +201,7 @@ export function findWhen(input: string, now: Date = new Date()): WhenMatch | nul
       const last = tokens[parsed.used - 1]!
       // Keep a trailing "!" (pin) in the text.
       const bang = /!+$/.exec(last.text)?.[0].length ?? 0
-      return { at: parsed.at, start, end: start + 1 + last.end - bang }
+      return { at: parsed.at, start, end: start + 1 + last.end - bang, repeat: parsed.repeat }
     }
   }
   return null
@@ -208,6 +213,39 @@ interface Parsed {
   day: DayPart | null
   time: TimePart | null
   offset: boolean
+  repeat?: Repeat
+  /** The repeat was a bare word ("daily"), not "every …". */
+  bareRepeat?: boolean
+}
+
+const REPEAT_WORDS: Record<string, RepeatEvery> = {
+  daily: 'day',
+  everyday: 'day',
+  weekdays: 'weekday',
+  weekly: 'week',
+  monthly: 'month',
+  yearly: 'year',
+  annually: 'year',
+}
+const EVERY_UNITS: Record<string, RepeatEvery> = {
+  day: 'day',
+  weekday: 'weekday',
+  week: 'week',
+  month: 'month',
+  year: 'year',
+}
+
+/** "every sunday", "every day", "daily"… at the start of the words. */
+function parseRepeatStart(
+  words: string[],
+): { every: RepeatEvery; weekday?: number; used: number; bare: boolean } | null {
+  const w0 = words[0]?.toLowerCase() ?? ''
+  if (REPEAT_WORDS[w0]) return { every: REPEAT_WORDS[w0], used: 1, bare: true }
+  if (w0 !== 'every') return null
+  const w1 = words[1]?.toLowerCase() ?? ''
+  if (EVERY_UNITS[w1]) return { every: EVERY_UNITS[w1], used: 2, bare: false }
+  if (w1 in WEEKDAYS) return { every: 'week', weekday: WEEKDAYS[w1], used: 2, bare: false }
+  return null
 }
 
 function parseTokens(words: string[], now: Date): Parsed | null {
@@ -244,6 +282,25 @@ function parseTokens(words: string[], now: Date): Parsed | null {
     time = t
     i = j + used
     return true
+  }
+
+  const rep = parseRepeatStart(words)
+  if (rep) {
+    i = rep.used
+    readTime()
+    const t = time as TimePart | null
+    const anchor = at(now, t?.hour ?? DEFAULT_HOUR, t?.minute ?? 0)
+    const rule = ruleFor(rep.every, anchor.getTime(), localTimeZone())
+    if (rep.weekday !== undefined) rule.days = [rep.weekday]
+    return {
+      at: nextOccurrence(rule, now.getTime()),
+      used: i,
+      day: null,
+      time,
+      offset: false,
+      repeat: rule,
+      bareRepeat: rep.bare,
+    }
   }
 
   const first = parseDay(words[0]!)
@@ -293,6 +350,8 @@ function plainOk(words: string[], p: Parsed, led: boolean, atStart: boolean): bo
   const lower = words.map((w) => w.toLowerCase())
   if (lower.includes('tom')) return false
   if (lower.some((w) => /^\d{1,2}\.\d{1,2}/.test(w))) return false
+  // A repeat only at the end ("Water plants every sunday"); "Monthly report" is a title.
+  if (p.repeat) return !atStart
   if (p.offset || p.time) return true
   const day = p.day
   if (!day) return false
@@ -335,7 +394,13 @@ export function findPlainWhen(input: string, now: Date = new Date()): WhenMatch 
     const p = parseTokens(phrase, now)
     if (!p || p.used !== phrase.length) continue
     if (!plainOk(phrase, p, led, false)) continue
-    return { at: p.at, start: tokens[s]!.start, end: tokens[words.length - 1]!.end, plain: true }
+    return {
+      at: p.at,
+      start: tokens[s]!.start,
+      end: tokens[words.length - 1]!.end,
+      plain: true,
+      repeat: p.repeat,
+    }
   }
 
   // At the start: "tomorrow call the bank", "9am standup".

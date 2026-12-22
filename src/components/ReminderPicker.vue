@@ -1,10 +1,28 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
-import { BellOff } from '@lucide/vue'
+import { BellOff, Repeat as RepeatIcon } from '@lucide/vue'
 import { formatWhen, fromLocalInput, reminderPresets, toLocalInput } from '@/lib/when'
+import { REPEAT_CHOICES, ruleFor, type Repeat, type RepeatEvery } from '@/lib/repeat'
 
-const props = defineProps<{ remindAt: number | null }>()
-const emit = defineEmits<{ set: [at: number | null]; close: [] }>()
+const props = defineProps<{
+  remindAt: number | null
+  /** Shown with a Repeat choice (one item; not for several at once). */
+  repeat?: Repeat | null
+  withRepeat?: boolean
+}>()
+/** `repeat` is undefined without the Repeat choice: a repeating reminder keeps repeating. */
+const emit = defineEmits<{ set: [at: number | null, repeat?: Repeat | null]; close: [] }>()
+
+const every = ref<RepeatEvery | ''>(props.repeat?.every ?? '')
+
+/** The rule for a reminder at `at`: kept as it was when nothing changed. */
+function ruleAt(at: number): Repeat | null {
+  if (!every.value) return null
+  if (props.repeat && every.value === props.repeat.every && at === props.remindAt) {
+    return props.repeat
+  }
+  return ruleFor(every.value, at)
+}
 
 const presets = computed(() => reminderPresets())
 const defaultValue = () => {
@@ -16,7 +34,8 @@ const picked = computed(() => fromLocalInput(value.value))
 const inputEl = ref<HTMLInputElement | null>(null)
 
 function choose(at: number | null) {
-  emit('set', at)
+  if (props.withRepeat) emit('set', at, at === null ? null : ruleAt(at))
+  else emit('set', at)
   emit('close')
 }
 
@@ -73,6 +92,19 @@ onMounted(() => nextTick(() => inputEl.value?.focus()))
         Set
       </button>
     </div>
+    <label v-if="withRepeat" class="mt-2 flex items-center gap-2 px-2.5">
+      <RepeatIcon :size="14" class="shrink-0 text-muted" aria-hidden="true" />
+      <span class="text-[13px] text-muted">Repeat</span>
+      <select
+        v-model="every"
+        class="h-8 min-w-0 flex-1 rounded-lg bg-fill px-2 text-[13px] text-ink outline-none focus:ring-2 focus:ring-accent/30"
+        aria-label="Repeat"
+        data-repeat-select
+      >
+        <option value="">Never</option>
+        <option v-for="c in REPEAT_CHOICES" :key="c.every" :value="c.every">{{ c.label }}</option>
+      </select>
+    </label>
     <button
       v-if="remindAt !== null"
       type="button"

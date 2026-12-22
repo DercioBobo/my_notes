@@ -11,6 +11,7 @@ describe('parseCapture', () => {
       kind: null,
       remindAt: null,
       plainWhen: null,
+      repeat: null,
     })
   })
 
@@ -55,6 +56,7 @@ describe('parseCapture', () => {
       kind: 'note',
       remindAt: null,
       plainWhen: null,
+      repeat: null,
     })
   })
 

@@ -5,6 +5,8 @@ export interface Toast {
   id: number
   message: string
   action?: { label: string; run: () => void }
+  /** A second button (reminders: Snooze). */
+  extra?: { label: string; run: () => void }
 }
 
 /** Transient interface state (nothing here is saved). */
@@ -46,9 +48,9 @@ export const useUiStore = defineStore('ui', () => {
     captureFocusTick.value++
   }
 
-  function toast(message: string, action?: Toast['action'], ms = 4000) {
+  function toast(message: string, action?: Toast['action'], ms = 4000, extra?: Toast['extra']) {
     const id = nextToast++
-    toasts.value = [...toasts.value.slice(-1), { id, message, action }]
+    toasts.value = [...toasts.value.slice(-1), { id, message, action, extra }]
     setTimeout(() => dismiss(id), ms)
   }
 

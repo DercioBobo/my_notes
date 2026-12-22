@@ -1,3 +1,4 @@
+import { cleanRepeat } from '@/lib/repeat'
 import { LIST_COLORS, type ItemRecord, type ListColor, type ListRecord } from '@/db/types'
 
 /** Row shapes in Postgres (snake_case). `seq` is assigned by the server on every write. */
@@ -27,6 +28,9 @@ export interface RemoteItem {
   pinned: boolean
   sort_order: number
   remind_at: number | null
+  /** Added with repeating reminders; older rows have null. */
+  repeat?: unknown
+  planned_on?: string | null
   created_at: number
   updated_at: number
   deleted_at: number | null
@@ -78,6 +82,8 @@ export function itemToRemote(i: ItemRecord, userId: string): RemoteItem {
     pinned: i.pinned,
     sort_order: i.sortOrder,
     remind_at: i.remindAt,
+    repeat: i.repeat ?? null,
+    planned_on: i.plannedOn ?? null,
     created_at: i.createdAt,
     updated_at: i.updatedAt,
     deleted_at: i.deletedAt,
@@ -98,6 +104,8 @@ export function itemFromRemote(r: RemoteItem): ItemRecord {
     pinned: !!r.pinned,
     sortOrder: n(r.sort_order),
     remindAt: nn(r.remind_at),
+    repeat: cleanRepeat(r.repeat),
+    plannedOn: typeof r.planned_on === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.planned_on) ? r.planned_on : null,
     createdAt: n(r.created_at),
     updatedAt: n(r.updated_at),
     deletedAt: nn(r.deleted_at),

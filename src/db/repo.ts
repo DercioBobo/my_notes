@@ -10,6 +10,8 @@ import { INBOX_ID, type ItemKind, type ItemRecord, type ListColor, type ListReco
 import { newId } from '@/lib/id'
 import { parseCapture, type CaptureOptions } from '@/lib/parseCapture'
 import { docFromText, normalizeName, tagToListName } from '@/lib/text'
+import { nextAfterDue, type Repeat } from '@/lib/repeat'
+import { dayKey } from '@/lib/today'
 
 export const TRASH_DAYS = 30
 const DAY = 24 * 60 * 60 * 1000
@@ -144,6 +146,8 @@ function makeItem(
     // Newest first: a smaller sortOrder is shown higher.
     sortOrder: -now,
     remindAt: null,
+    repeat: null,
+    plannedOn: null,
     createdAt: now,
     updatedAt: now,
     deletedAt: null,
@@ -197,6 +201,8 @@ export async function captureItem(
   forcedKind: ItemKind | null = null,
   /** Must be the same as for the preview chip, so what is saved is what was shown. */
   options: CaptureOptions = {},
+  /** Captured in the Today view: added to Today. */
+  planToday = false,
 ): Promise<CaptureResult | null> {
   const parsed = parseCapture(input, new Date(), options)
   if (!parsed.title && !parsed.bodyText) return null
@@ -232,6 +238,8 @@ export async function captureItem(
       bodyText: parsed.bodyText ?? '',
       pinned: parsed.pinned,
       remindAt: parsed.remindAt,
+      repeat: parsed.repeat,
+      plannedOn: planToday ? dayKey() : null,
     })
     await db.items.add(item)
     return { item, listId, listName, createdList }
@@ -250,6 +258,8 @@ export type ItemPatch = Partial<
     | 'completed'
     | 'remindAt'
     | 'kind'
+    | 'repeat'
+    | 'plannedOn'
   >
 >
 
@@ -261,6 +271,14 @@ export async function updateItem(id: string, patch: ItemPatch): Promise<number |
     const next: ItemRecord = { ...item, ...patch, updatedAt: nextStamp(item), dirty: 1 }
     // A note cannot be ticked off.
     if (next.kind === 'note') next.completed = false
+    // A repeating task is not ticked off: it moves on to its next date (and out of Today).
+    if (next.completed && !item.completed && next.repeat) {
+      next.completed = false
+      next.remindAt = nextAfterDue(next.repeat, item.remindAt, Date.now())
+      next.plannedOn = null
+    }
+    // No reminder, no repeat.
+    if (next.remindAt === null) next.repeat = null
     if (next.completed !== item.completed) {
       next.completedAt = next.completed ? Date.now() : null
     }
@@ -283,8 +301,18 @@ export async function setKind(id: string, kind: ItemKind): Promise<void> {
   await updateItem(id, { kind })
 }
 
-export async function setReminder(id: string, remindAt: number | null): Promise<void> {
-  await updateItem(id, { remindAt })
+/** `repeat` left out: a repeating reminder keeps repeating (like a snooze). */
+export async function setReminder(
+  id: string,
+  remindAt: number | null,
+  repeat?: Repeat | null,
+): Promise<void> {
+  await updateItem(id, repeat === undefined ? { remindAt } : { remindAt, repeat })
+}
+
+/** Adds to Today (or takes it out again). */
+export async function setPlannedToday(id: string, on: boolean): Promise<void> {
+  await updateItem(id, { plannedOn: on ? dayKey() : null })
 }
 
 export async function togglePin(id: string): Promise<void> {
@@ -424,4 +452,15 @@ export async function purgeItems(ids: string[]): Promise<void> {
   await db.transaction('rw', db.items, async () => {
     for (const id of ids) await purgeItem(id)
   })
+}
+
+/** Saves what another app shared with My Notes as a note in the Inbox. */
+export async function addSharedItem(fields: {
+  title: string
+  body: JSONContent | null
+  bodyText: string
+}): Promise<ItemRecord> {
+  const item = makeItem({ listId: INBOX_ID, kind: 'note', ...fields })
+  await db.items.add(item)
+  return item
 }

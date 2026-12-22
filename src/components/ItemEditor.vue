@@ -24,6 +24,7 @@ import { supabaseConfigured } from '@/sync/supabase'
 import { useSharesStore } from '@/stores/shares'
 import { relativeTime } from '@/lib/time'
 import { formatWhen } from '@/lib/when'
+import { formatRepeat } from '@/lib/repeat'
 import { useNow } from '@/composables/useNow'
 import { useUiStore } from '@/stores/ui'
 import { useDataStore } from '@/stores/data'
@@ -47,9 +48,11 @@ const isNote = computed(() => props.item.kind === 'note')
 
 // ------------------------------------------------------------ reminder
 const pickerOpen = ref(false)
-const reminderLabel = computed(() =>
-  props.item.remindAt === null ? null : formatWhen(props.item.remindAt, now.value),
-)
+const reminderLabel = computed(() => {
+  if (props.item.remindAt === null) return null
+  const when = formatWhen(props.item.remindAt, now.value)
+  return props.item.repeat ? `${when} · ${formatRepeat(props.item.repeat)}` : when
+})
 const overdue = computed(
   () => props.item.remindAt !== null && props.item.remindAt <= now.value && !props.item.completed,
 )
@@ -395,7 +398,9 @@ function close() {
               v-if="pickerOpen"
               class="absolute top-full left-0 z-40 mt-1 sm:left-9"
               :remind-at="item.remindAt"
-              @set="(at) => actions.setReminder(item, at)"
+              :repeat="item.repeat"
+              with-repeat
+              @set="(at, repeat) => actions.setReminder(item, at, repeat)"
               @close="pickerOpen = false"
             />
           </template>

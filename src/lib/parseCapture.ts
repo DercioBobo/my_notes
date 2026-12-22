@@ -1,5 +1,6 @@
 import type { ItemKind } from '@/db/types'
 import { findPlainWhen, findWhen } from './when'
+import type { Repeat } from './repeat'
 
 export interface ParsedCapture {
   title: string
@@ -17,6 +18,8 @@ export interface ParsedCapture {
   remindAt: number | null
   /** The words read as the reminder when they had no "@" ("tomorrow 9am"), to offer undo. */
   plainWhen: string | null
+  /** "every …": the reminder repeats. */
+  repeat: Repeat | null
 }
 
 export interface CaptureOptions {
@@ -63,6 +66,7 @@ export function parseCapture(
 
   let remindAt: number | null = null
   let plainWhen: string | null = null
+  let repeat: Repeat | null = null
   let when = findWhen(head, now)
   if (!when && plainTimes) {
     when = findPlainWhen(head, now)
@@ -72,6 +76,7 @@ export function parseCapture(
   }
   if (when) {
     remindAt = when.at
+    repeat = when.repeat ?? null
     head = head.slice(0, when.start) + ' ' + head.slice(when.end)
     const remindMe = REMIND_ME_RE.exec(head)
     if (remindMe && head.slice(remindMe[0].length).trim()) head = head.slice(remindMe[0].length)
@@ -92,7 +97,7 @@ export function parseCapture(
   }
 
   const title = head.replace(/\s+/g, ' ').trim()
-  return { title, listTag, pinned, bodyText, kind, remindAt, plainWhen }
+  return { title, listTag, pinned, bodyText, kind, remindAt, plainWhen, repeat }
 }
 
 /** Returns the "#partial" tag being typed at the caret, for suggestions. */

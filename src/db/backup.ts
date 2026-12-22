@@ -1,5 +1,6 @@
 import { db } from './db'
 import { mergeRecords } from './merge'
+import { cleanRepeat } from '@/lib/repeat'
 import { LIST_COLORS, type ItemRecord, type ListColor, type ListRecord } from './types'
 
 export interface BackupFile {
@@ -64,6 +65,8 @@ function toItem(raw: unknown): ItemRecord | null {
     pinned: raw.pinned === true,
     sortOrder: num(raw.sortOrder, -now) as number,
     remindAt: num(raw.remindAt),
+    repeat: cleanRepeat(raw.repeat),
+    plannedOn: typeof raw.plannedOn === 'string' ? raw.plannedOn : null,
     createdAt: num(raw.createdAt, now) as number,
     updatedAt: num(raw.updatedAt, now) as number,
     deletedAt: num(raw.deletedAt),

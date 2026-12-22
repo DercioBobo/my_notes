@@ -1,4 +1,5 @@
 import type { JSONContent } from '@tiptap/vue-3'
+import type { Repeat } from '@/lib/repeat'
 
 /** Milliseconds since the Unix epoch. */
 export type Ms = number
@@ -55,13 +56,17 @@ export interface ItemRecord extends SyncFields {
   sortOrder: number
   /** Reminder time, or null. Works on tasks and notes. */
   remindAt: Ms | null
+  /** Repeating reminder (remindAt is then the next time), or null. */
+  repeat: Repeat | null
+  /** Added to Today on this local date ('YYYY-MM-DD'), or null. */
+  plannedOn: string | null
   /** Set when the item is in the Trash. */
   deletedAt: Ms | null
   /** "Delete forever": content is wiped and the row stays as a tombstone so the deletion syncs. */
   purged: boolean
 }
 
-export type ViewId = 'all' | 'scheduled' | 'pinned' | 'notes' | 'completed' | 'trash'
+export type ViewId = 'today' | 'all' | 'scheduled' | 'pinned' | 'notes' | 'completed' | 'trash'
 
 export type Scope = { kind: 'list'; id: string } | { kind: 'view'; id: ViewId }
 

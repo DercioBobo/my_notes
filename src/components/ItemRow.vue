@@ -8,10 +8,14 @@ import {
   FileText,
   ListChecks,
   Pin,
+  Repeat,
   StickyNote,
+  Sun,
   Trash2,
   X,
 } from '@lucide/vue'
+import { formatRepeat } from '@/lib/repeat'
+import { dayKey } from '@/lib/today'
 import RoundCheck from './RoundCheck.vue'
 import type { ItemRecord } from '@/db/types'
 import { INBOX_ID } from '@/db/types'
@@ -52,8 +56,10 @@ const reminder = computed(() => {
     label: formatWhen(at, now.value),
     overdue: at <= now.value && !props.item.completed,
     done: props.item.completed,
+    repeat: props.item.repeat ? formatRepeat(props.item.repeat) : null,
   }
 })
+const plannedToday = computed(() => props.item.plannedOn === dayKey(now.value) && !inTrash.value)
 const preview = computed(() => snippet(props.item.bodyText))
 const list = computed(() => {
   const id = data.effectiveListId(props.item)
@@ -264,6 +270,10 @@ function onClick(e: MouseEvent) {
           <Bell :size="12" aria-hidden="true" />
           <span :class="{ 'line-through': reminder.done }">{{ reminder.label }}</span>
           <span v-if="reminder.overdue" class="sr-only">(overdue)</span>
+          <template v-if="reminder.repeat">
+            <Repeat :size="11" class="ml-0.5" aria-hidden="true" />
+            <span class="truncate">{{ reminder.repeat }}</span>
+          </template>
         </p>
         <p v-if="inTrash" class="mt-0.5 text-[12px] text-muted">
           {{ daysLeftInTrash(item.deletedAt as number) }} days left ·
@@ -282,6 +292,13 @@ function onClick(e: MouseEvent) {
           />
           {{ list ? list.name : 'Inbox' }}
         </span>
+        <Sun
+          v-if="plannedToday"
+          :size="14"
+          class="text-(--c-blue)"
+          aria-label="In Today"
+          role="img"
+        />
         <Pin
           v-if="item.pinned && !inTrash"
           :size="14"

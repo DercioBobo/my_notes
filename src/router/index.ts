@@ -14,9 +14,15 @@ const router = createRouter({
       component: () => import('@/views/MainView.vue'),
     },
     {
-      path: '/view/:view(all|scheduled|pinned|notes|completed|trash)/:itemId?',
+      path: '/view/:view(today|all|scheduled|pinned|notes|completed|trash)/:itemId?',
       name: 'view',
       component: () => import('@/views/MainView.vue'),
+    },
+    {
+      // Share → My Notes (Android): see public/push-sw.js and the manifest's share_target.
+      path: '/share',
+      name: 'share',
+      component: () => import('@/views/ShareReceiveView.vue'),
     },
     {
       path: '/settings',

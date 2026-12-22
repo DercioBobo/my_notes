@@ -7,6 +7,13 @@ import { isTauri } from './platform'
  *    which Android and installed iPhone apps need). It only works while the app is open.
  */
 
+/** Same buttons as on pushed reminders (public/push-sw.js). */
+const SNOOZE_ACTIONS = [
+  { action: 'snooze-10', title: '10 min' },
+  { action: 'snooze-tomorrow', title: 'Tomorrow' },
+  { action: 'snooze-60', title: '1 hour' },
+]
+
 export type NotifyPermission = 'granted' | 'denied' | 'default' | 'unsupported'
 
 export async function notifyPermission(): Promise<NotifyPermission> {
@@ -43,6 +50,9 @@ export interface NotifyOptions {
   tag?: string
   /** Web only: what to do when the notification is clicked. */
   onClick?: () => void
+  /** A reminder's item: notifications from the service worker get snooze buttons. */
+  itemId?: string
+  url?: string
 }
 
 export async function showNotification(opts: NotifyOptions): Promise<boolean> {
@@ -67,7 +77,12 @@ export async function showNotification(opts: NotifyOptions): Promise<boolean> {
       // Android Chrome and installed iPhone apps only allow notifications from the service worker.
       const reg = await navigator.serviceWorker?.getRegistration?.()
       if (!reg) return false
-      await reg.showNotification(opts.title, options)
+      await reg.showNotification(opts.title, {
+        ...options,
+        data: { url: opts.url ?? '/', itemId: opts.itemId },
+        // The service worker handles the buttons (public/push-sw.js).
+        ...(opts.itemId ? { actions: SNOOZE_ACTIONS } : {}),
+      } as NotificationOptions)
       return true
     }
   } catch (e) {
