@@ -177,6 +177,32 @@ export const NoteTaskItem = TaskItem.extend<NoteTaskItemOptions>({
       },
     }
   },
+  addNodeView() {
+    const parent = this.parent?.()
+    if (!parent) return null
+    return (props) => {
+      const view = parent(props)
+      const label = (view.dom as HTMLElement).querySelector(':scope > label')
+      // A tap on the edge of the box must not move the cursor into the text either.
+      label?.addEventListener('mousedown', (e) => e.preventDefault())
+      // Tiptap's own handler focuses the text after a tick, which opens the keyboard on phones.
+      // There, tick the box without touching the focus (an open keyboard stays open).
+      label?.addEventListener(
+        'change',
+        (e) => {
+          const { editor, getPos } = props
+          if (!editor.isEditable || !window.matchMedia?.('(pointer: coarse)').matches) return
+          e.stopPropagation()
+          const pos = getPos()
+          if (typeof pos !== 'number') return
+          const { checked } = e.target as HTMLInputElement
+          editor.view.dispatch(editor.state.tr.setNodeAttribute(pos, 'checked', checked))
+        },
+        true,
+      )
+      return view
+    }
+  },
   addProseMirrorPlugins() {
     return [...(this.parent?.() ?? []), plugin(() => this.options.stepReminders())]
   },

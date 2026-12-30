@@ -284,6 +284,12 @@
 .prose-note ul[data-type='taskList'] li > label {
   @apply mt-[3px] flex shrink-0 select-none;
 }
+/* Touch: a bigger area around the box, so a near miss does not open the keyboard. */
+@media (pointer: coarse) {
+  .prose-note ul[data-type='taskList'] li > label {
+    @apply -mx-2 -mt-[2px] -mb-[5px] px-2 py-[5px];
+  }
+}
 .prose-note ul[data-type='taskList'] li > div {
   @apply min-w-0 flex-1;
 }

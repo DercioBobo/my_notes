@@ -702,6 +702,36 @@ test('a checklist in a task shows its progress, and the last box offers to finis
   await expect(page.getByRole('checkbox', { name: 'Mark as not done' })).toBeVisible()
 })
 
+test('phone: ticking a checklist box does not open the keyboard', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'phones only')
+  await page.goto('/')
+  await readyCapture(page, isMobile)
+  await captureNote(page, 'Groceries')
+  const note = page.getByRole('textbox', { name: 'Note', exact: true })
+  await note.click()
+  await page.keyboard.type('[ ] Milk')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('Bread')
+  const lines = note.locator('ul[data-type="taskList"] li')
+  const boxes = lines.locator('> label')
+
+  // Keyboard closed: it stays closed, for a tap on the box and just beside it.
+  await note.evaluate((el: HTMLElement) => el.blur())
+  await boxes.nth(0).tap()
+  await expect(lines.nth(0)).toHaveAttribute('data-checked', 'true')
+  await expect(note).not.toBeFocused()
+  await boxes.nth(1).tap({ position: { x: 3, y: 3 } })
+  await expect(lines.nth(1)).toHaveAttribute('data-checked', 'true')
+  await expect(note).not.toBeFocused()
+
+  // Keyboard open: it stays open.
+  await lines.nth(1).getByText('Bread', { exact: true }).tap()
+  await expect(note).toBeFocused()
+  await boxes.nth(0).tap()
+  await expect(lines.nth(0)).toHaveAttribute('data-checked', 'false')
+  await expect(note).toBeFocused()
+})
+
 test('a table has its own controls: add, remove and options on the table itself', async ({
   page,
 }, info) => {
