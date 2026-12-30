@@ -596,7 +596,7 @@ onBeforeUnmount(() => ui.clearMarked())
   <div class="flex h-full min-w-0">
     <section class="relative flex min-w-0 flex-1 flex-col bg-surface" :aria-label="title">
       <header
-        class="flex items-center gap-2 px-4 pt-[max(1rem,env(safe-area-inset-top))] md:px-8 md:pt-7"
+        class="flex items-center gap-2 px-5 pt-[max(1rem,env(safe-area-inset-top))] md:px-8 md:pt-7"
       >
         <button
           type="button"
@@ -675,7 +675,7 @@ onBeforeUnmount(() => ui.clearMarked())
         </button>
       </header>
 
-      <div v-if="canCapture" class="relative z-20 px-3 pt-3 pb-1 md:px-7">
+      <div v-if="canCapture" class="relative z-20 px-4 pt-3 pb-1 md:px-7">
         <CaptureBar
           :default-list-id="defaultListId"
           :force-kind="forceKind"
@@ -683,11 +683,11 @@ onBeforeUnmount(() => ui.clearMarked())
           @saved="onSaved"
         />
       </div>
-      <p v-else-if="isTrash" class="px-4 pt-1 text-[13px] text-muted md:px-8">
+      <p v-else-if="isTrash" class="px-5 pt-1 text-[13px] text-muted md:px-8">
         Items are deleted for ever after 30 days.
       </p>
 
-      <div class="min-h-0 flex-1 overflow-y-auto px-2 pt-2 pb-28 md:px-6">
+      <div class="min-h-0 flex-1 overflow-y-auto px-3 pt-2 pb-28 md:px-6">
         <template v-if="data.ready">
           <ul ref="sortEl" class="relative space-y-px" :aria-label="`${title} items`">
             <ItemRow

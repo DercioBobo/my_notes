@@ -28,6 +28,7 @@ import { relativeTime } from '@/lib/time'
 import { formatWhen } from '@/lib/when'
 import { formatRepeat } from '@/lib/repeat'
 import { useNow } from '@/composables/useNow'
+import { useKeyboardInset, visibleBottom } from '@/composables/useKeyboardInset'
 import { useUiStore } from '@/stores/ui'
 import { useSettingsStore } from '@/stores/settings'
 import { useDataStore } from '@/stores/data'
@@ -163,7 +164,9 @@ const editor = useEditor({
       return false
     },
   },
+  onSelectionUpdate: keepCaretVisible,
   onUpdate: ({ editor: ed }) => {
+    keepCaretVisible()
     clearTimeout(bodyTimer)
     bodyTimer = setTimeout(flushBody, 400)
     offerDone(checklistProgress(ed.getJSON()))
@@ -189,6 +192,31 @@ function offerDone(now: ReturnType<typeof checklistProgress>) {
   }
   steps = now
 }
+
+// ------------------------------------------------------------ phone keyboard
+const scroller = ref<HTMLElement>()
+let caretFrame = 0
+
+/** Scrolls so the cursor sits above the on-screen keyboard (iPhone does not do it itself). */
+function keepCaretVisible() {
+  cancelAnimationFrame(caretFrame)
+  caretFrame = requestAnimationFrame(() => {
+    const ed = editor.value
+    const el = scroller.value
+    if (!ed || ed.isDestroyed || !el || !ed.isFocused) return
+    let caret: { top: number; bottom: number }
+    try {
+      caret = ed.view.coordsAtPos(ed.state.selection.head)
+    } catch {
+      return
+    }
+    const top = Math.max(el.getBoundingClientRect().top, window.visualViewport?.offsetTop ?? 0)
+    const bottom = Math.min(el.getBoundingClientRect().bottom, visibleBottom()) - 24
+    if (caret.bottom > bottom) el.scrollTop += caret.bottom - bottom
+    else if (caret.top < top + 8) el.scrollTop -= top + 8 - caret.top
+  })
+}
+useKeyboardInset(keepCaretVisible)
 
 function flushBody() {
   clearTimeout(bodyTimer)
@@ -235,6 +263,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  cancelAnimationFrame(caretFrame)
   document.removeEventListener('visibilitychange', onHide)
   window.removeEventListener('pagehide', flushAll)
 })
@@ -339,8 +368,8 @@ function close() {
       </button>
     </div>
 
-    <div class="min-h-0 flex-1 overflow-y-auto">
-      <div class="mx-auto max-w-[680px] px-5 pt-5 md:px-8">
+    <div ref="scroller" class="min-h-0 flex-1 overflow-y-auto pb-(--kb)">
+      <div class="mx-auto max-w-[680px] px-6 pt-5 md:px-8">
         <div class="flex items-start gap-2">
           <span
             v-if="isNote && !inTrash"
